@@ -1,0 +1,23 @@
+# Local planning docs (not committed for now)
+ARCHITECTURE.md
+
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+test-results/
+test-results/
+*.tsbuildinfo
+
+# Stockfish files are copied from node_modules at dev/build time (~200 MB)
+apps/web/public/engine/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

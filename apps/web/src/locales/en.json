@@ -1,0 +1,63 @@
+{
+  "app": {
+    "title": "Chess Trainer",
+    "nav": {
+      "analysis": "Analysis"
+    }
+  },
+  "engine": {
+    "title": "Engine",
+    "loading": "Loading engine… {{percent}}%",
+    "starting": "Starting engine…",
+    "error": "Engine failed to load: {{message}}",
+    "off": "Analysis is off",
+    "depth": "Depth {{depth}}",
+    "nps": "{{value}} nodes/s",
+    "thinking": "thinking",
+    "done": "done",
+    "gameOver": {
+      "checkmate": "Checkmate — {{winner}} wins",
+      "stalemate": "Stalemate — draw",
+      "draw": "Draw"
+    },
+    "white": "White",
+    "black": "Black",
+    "fallback": "Multi-threading is unavailable here (page is not cross-origin isolated), using the single-threaded engine.",
+    "toggle": "Engine analysis"
+  },
+  "settings": {
+    "title": "Engine settings",
+    "flavor": "Engine",
+    "flavors": {
+      "full": "Stockfish full (strongest, multi-thread, ~100 MB)",
+      "full-single": "Stockfish full, 1 thread (~100 MB)",
+      "lite": "Stockfish lite (small & fast to load)"
+    },
+    "threads": "Threads",
+    "hash": "Hash memory",
+    "lines": "Lines",
+    "depth": "Max depth",
+    "arrows": "Show best-move arrows"
+  },
+  "board": {
+    "flip": "Flip board",
+    "first": "First move",
+    "back": "Previous move",
+    "forward": "Next move",
+    "last": "Last move",
+    "reset": "New game"
+  },
+  "moves": {
+    "title": "Moves",
+    "empty": "Make a move on the board, or load a PGN/FEN below."
+  },
+  "load": {
+    "title": "Load position",
+    "placeholder": "Paste PGN or FEN…",
+    "button": "Load",
+    "invalid": "That is not a valid PGN or FEN.",
+    "fen": "FEN",
+    "copy": "Copy",
+    "copied": "Copied!"
+  }
+}

@@ -1,0 +1,177 @@
+import type { Score } from '@chess/shared';
+import type { DrawShape } from '@lichess-org/chessground/draw';
+import type { Key } from '@lichess-org/chessground/types';
+import { Chess, type Square } from 'chess.js';
+import type { EngineLine } from '../../engine/engineStore';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { analyzePosition, stopAnalysis, useEngineState } from '../../engine/engineStore';
+import { legalDests, parseUci } from '../../lib/chess';
+import { useSettings } from '../../lib/settings';
+import { Board } from '../board/Board';
+import { PromotionPicker } from '../board/PromotionPicker';
+import { EngineLines } from './EngineLines';
+import { EngineSettings } from './EngineSettings';
+import { EvalBar } from './EvalBar';
+import { currentFen, useGame } from './gameStore';
+import { LoadPosition } from './LoadPosition';
+import { MoveList } from './MoveList';
+
+const NO_LINES: EngineLine[] = [];
+const iconBtn = 'flex-1 rounded bg-neutral-700 py-2 text-lg leading-none hover:bg-neutral-600 disabled:opacity-40';
+
+export function AnalysisPage() {
+  const { t } = useTranslation();
+  const game = useGame();
+  const settings = useSettings();
+  const engine = useEngineState();
+  const fen = currentFen(game);
+  const [promotion, setPromotion] = useState<{ from: Key; to: Key } | null>(null);
+
+  const position = useMemo(() => {
+    const chess = new Chess(fen);
+    const turn = chess.turn() === 'w' ? 'white' : 'black';
+    let gameOver: string | null = null;
+    if (chess.isCheckmate())
+      gameOver = t('engine.gameOver.checkmate', { winner: t(turn === 'white' ? 'engine.black' : 'engine.white') });
+    else if (chess.isStalemate()) gameOver = t('engine.gameOver.stalemate');
+    else if (chess.isDraw()) gameOver = t('engine.gameOver.draw');
+    return { chess, turn, dests: legalDests(chess), check: chess.isCheck(), gameOver, mated: chess.isCheckmate() } as const;
+  }, [fen, t]);
+
+  // Analyse whenever the position or engine settings change.
+  const { analysisOn, flavor, threads, hashMb, multiPv, depth } = settings;
+  useEffect(() => {
+    if (!analysisOn || position.gameOver) {
+      stopAnalysis();
+      return;
+    }
+    void analyzePosition(fen, useSettings.getState());
+  }, [fen, position.gameOver, analysisOn, flavor, threads, hashMb, multiPv, depth]);
+
+  // Keep showing the previous score until the new position has one (avoids the bar jumping to 0).
+  const lastScore = useRef<Score | null>(null);
+  const linesForFen = engine.fen === fen ? engine.lines : NO_LINES;
+  let score: Score | null = analysisOn ? (linesForFen[0]?.score ?? lastScore.current) : null;
+  lastScore.current = score;
+  const winner = position.mated ? (position.turn === 'white' ? 'black' : 'white') : undefined;
+  if (winner) score = null;
+
+  const shapes = useMemo<DrawShape[]>(() => {
+    if (!settings.showArrows || !analysisOn) return [];
+    return linesForFen
+      .filter((l) => l.pv[0])
+      .map((l, i) => {
+        const { from, to } = parseUci(l.pv[0]!);
+        return i === 0
+          ? { orig: from, dest: to, brush: 'paleBlue' }
+          : { orig: from, dest: to, brush: 'paleGrey', modifiers: { lineWidth: 7 } };
+      });
+  }, [linesForFen, settings.showArrows, analysisOn]);
+
+  const play = useCallback((uci: string) => game.play(uci), [game]);
+
+  const onMove = useCallback(
+    (from: Key, to: Key) => {
+      const piece = position.chess.get(from as Square);
+      const lastRank = to[1] === '8' || to[1] === '1';
+      if (piece?.type === 'p' && lastRank) setPromotion({ from, to });
+      else play(from + to);
+    },
+    [position.chess, play],
+  );
+
+  const ply = game.cursor > 0 ? game.plies[game.cursor - 1] : undefined;
+  const lastMove = ply ? ([ply.uci.slice(0, 2), ply.uci.slice(2, 4)] as [Key, Key]) : undefined;
+
+  // Keyboard navigation
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const g = useGame.getState();
+      const actions: Record<string, () => void> = {
+        ArrowLeft: g.back,
+        ArrowRight: g.forward,
+        ArrowUp: g.first,
+        ArrowDown: g.last,
+        f: g.flip,
+      };
+      const action = actions[e.key];
+      if (action) {
+        e.preventDefault();
+        action();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <div className="mx-auto grid w-fit items-start gap-4 p-4 lg:grid-cols-[auto_24rem]">
+      <div className="flex gap-2">
+        <EvalBar score={score} winner={winner} orientation={game.orientation} />
+        <div className="board-size relative">
+          <Board
+            fen={fen}
+            orientation={game.orientation}
+            turnColor={position.turn}
+            dests={position.dests}
+            lastMove={lastMove}
+            check={position.check}
+            shapes={shapes}
+            onMove={onMove}
+          />
+          {promotion && (
+            <PromotionPicker
+              color={position.turn}
+              onCancel={() => setPromotion(null)}
+              onPick={(role) => {
+                play(promotion.from + promotion.to + role);
+                setPromotion(null);
+              }}
+            />
+          )}
+        </div>
+      </div>
+
+      <aside className="flex min-w-0 flex-col gap-3">
+        <EngineLines fen={fen} gameOverText={position.gameOver} onPlay={play} />
+        <MoveList />
+        <div className="flex gap-1">
+          <button type="button" className={iconBtn} title={t('board.first')} onClick={game.first} disabled={game.cursor === 0}>
+            ⏮
+          </button>
+          <button type="button" className={iconBtn} title={t('board.back')} onClick={game.back} disabled={game.cursor === 0}>
+            ◀
+          </button>
+          <button
+            type="button"
+            className={iconBtn}
+            title={t('board.forward')}
+            onClick={game.forward}
+            disabled={game.cursor === game.plies.length}
+          >
+            ▶
+          </button>
+          <button
+            type="button"
+            className={iconBtn}
+            title={t('board.last')}
+            onClick={game.last}
+            disabled={game.cursor === game.plies.length}
+          >
+            ⏭
+          </button>
+          <button type="button" className={iconBtn} title={t('board.flip')} onClick={game.flip}>
+            ⇅
+          </button>
+          <button type="button" className={iconBtn} title={t('board.reset')} onClick={game.reset}>
+            ↺
+          </button>
+        </div>
+        <EngineSettings />
+        <LoadPosition fen={fen} />
+      </aside>
+    </div>
+  );
+}
