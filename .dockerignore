@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/test-results
+apps/web/public/engine
+.git
+.github
+ARCHITECTURE.md
+*.md
+!README.md

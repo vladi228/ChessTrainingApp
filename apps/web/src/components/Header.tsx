@@ -9,7 +9,10 @@ export function Header() {
       <nav className="flex gap-4 text-sm">
         <span className="font-semibold text-emerald-400">{t('app.nav.analysis')}</span>
       </nav>
-      <div className="ml-auto flex overflow-hidden rounded border border-neutral-700 text-xs">
+      <span className="ml-auto text-xs text-neutral-500" title="Build">
+        {import.meta.env.VITE_APP_VERSION ?? 'dev'}
+      </span>
+      <div className="flex overflow-hidden rounded border border-neutral-700 text-xs">
         {LANGUAGES.map((l) => (
           <button
             key={l.code}
