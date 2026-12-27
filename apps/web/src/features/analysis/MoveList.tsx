@@ -1,10 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useGame } from './gameStore';
 
-export function MoveList() {
+interface Props {
+  sans: string[];
+  /** Number of plies played on the board (0 = start position). */
+  cursor: number;
+  startFen: string;
+  onSelect: (cursor: number) => void;
+  /** Optional marker after a move's SAN (ply index from 0). */
+  annotate?: (ply: number) => ReactNode;
+  /** Extra classes for the scroll area (height). */
+  className?: string;
+}
+
+export function MoveList({ sans, cursor, startFen, onSelect, annotate, className = 'max-h-64 lg:max-h-none lg:flex-1' }: Props) {
   const { t } = useTranslation();
-  const { plies, cursor, startFen, goTo } = useGame();
   const activeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -15,18 +25,17 @@ export function MoveList() {
   const blackStarts = turn === 'b';
   const firstNumber = Number(fullmove || 1);
 
-  // Group plies into rows: [number, white ply index | null, black ply index | null]
+  // Group plies into rows: move number, white ply index, black ply index.
   const rows: { number: number; white: number | null; black: number | null }[] = [];
-  plies.forEach((_, i) => {
+  sans.forEach((_, i) => {
     const offset = i + (blackStarts ? 1 : 0);
     const number = firstNumber + Math.floor(offset / 2);
-    const isWhite = offset % 2 === 0;
     let row = rows[rows.length - 1];
     if (!row || row.number !== number) {
       row = { number, white: null, black: null };
       rows.push(row);
     }
-    if (isWhite) row.white = i;
+    if (offset % 2 === 0) row.white = i;
     else row.black = i;
   });
 
@@ -36,21 +45,22 @@ export function MoveList() {
       <button
         ref={active ? activeRef : undefined}
         type="button"
-        onClick={() => goTo(i + 1)}
-        className={`rounded px-2 py-0.5 text-left ${active ? 'bg-emerald-700 text-white' : 'hover:bg-neutral-700'}`}
+        onClick={() => onSelect(i + 1)}
+        className={`flex items-center gap-1 rounded px-2 py-0.5 text-left ${active ? 'bg-emerald-700 text-white' : 'hover:bg-neutral-700'}`}
       >
-        {plies[i]!.san}
+        {sans[i]}
+        {annotate?.(i)}
       </button>
     );
   };
 
   return (
-    <section className="rounded-lg bg-neutral-800">
+    <section className="flex min-h-0 flex-col rounded-lg bg-neutral-800">
       <h2 className="border-b border-neutral-700 px-3 py-2 text-sm font-semibold">{t('moves.title')}</h2>
-      {plies.length === 0 ? (
+      {sans.length === 0 ? (
         <p className="px-3 py-3 text-sm text-neutral-400">{t('moves.empty')}</p>
       ) : (
-        <ol className="max-h-72 overflow-y-auto p-1 font-mono text-sm">
+        <ol className={`overflow-y-auto p-1 font-mono text-sm ${className}`}>
           {rows.map((r) => (
             <li key={r.number} className="grid grid-cols-[3rem_1fr_1fr] items-center">
               <span className="pr-2 text-right text-neutral-500">{r.number}.</span>

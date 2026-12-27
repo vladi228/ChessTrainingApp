@@ -6,7 +6,11 @@ Chess analysis and opening trainer that runs Stockfish 19 (full NNUE, multi-thre
 
 - Step 1 (done): analysis board with live Stockfish evaluation, engine settings, PGN/FEN loading, EN/RU UI.
 - Step 2 (done): API with Postgres, invite-only accounts (username + password), settings, admin page.
-- Coming next: Chess.com import, full-game analysis, profile insights, opening drills.
+- Step 3 (done): Chess.com import, game review, opening names and book moves.
+  - **Import**: one button fetches your whole Chess.com history through the public API (no Chess.com account needed). Finished months are stored and never fetched again, so later presses only fetch new games.
+  - **Review**: Stockfish evaluates every position in the browser (depth 18 by default, adjustable). The server then classifies each move (book, best, excellent, good, inaccuracy, mistake, blunder) and computes game accuracy with the Lichess formulas.
+  - **Openings**: names are shown on the games list, the review page and the analysis board, from the [Lichess opening dataset](packages/shared/data/openings/README.md).
+- Coming next: background analysis on the server, profile insights, opening drills.
 
 ## Development
 
@@ -48,7 +52,7 @@ The Vite dev and preview servers and the production nginx send them. Without the
 ```
 apps/web/         React + Vite frontend (Dockerfile: nginx with the built app + Stockfish)
 apps/api/         Fastify API, Drizzle ORM + Postgres (Dockerfile: API + migrate + admin CLI)
-packages/shared/  API types, UCI parsing, eval / win% / accuracy formulas
+packages/shared/  API types, UCI parsing, win% / accuracy / move classification, opening book
 ```
 
 ## Deployment

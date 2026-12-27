@@ -10,6 +10,8 @@ const crossOriginIsolation = {
 };
 
 export default defineConfig({
+  // The opening book (~750 kB, ~90 kB gzipped) is its own lazily loaded chunk.
+  build: { chunkSizeWarningLimit: 800 },
   plugins: [react(), tailwindcss()],
   server: {
     headers: crossOriginIsolation,

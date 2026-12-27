@@ -56,3 +56,83 @@ export type ApiErrorCode =
 export interface ApiErrorBody {
   error: ApiErrorCode;
 }
+
+// ---- Games -----------------------------------------------------------------
+
+export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'daily';
+export type GameResult = 'win' | 'loss' | 'draw';
+export type Side = 'white' | 'black';
+
+export interface ImportStatus {
+  state: 'idle' | 'running' | 'done' | 'error';
+  /** Months to fetch in the current/last run (past months already fetched are skipped). */
+  monthsTotal: number;
+  monthsDone: number;
+  /** New games saved in the current/last run. */
+  imported: number;
+  error: 'no_chesscom_username' | 'chesscom_user_not_found' | 'chesscom_unavailable' | null;
+  /** When games were last fetched from Chess.com (any run, persisted). */
+  lastImportAt: string | null;
+  totalGames: number;
+}
+
+export interface GamePlayer {
+  name: string;
+  rating: number | null;
+}
+
+export interface GameSummary {
+  id: string;
+  url: string;
+  playedAt: string;
+  timeClass: TimeClass;
+  timeControl: string;
+  rated: boolean;
+  white: GamePlayer;
+  black: GamePlayer;
+  myColor: Side;
+  result: GameResult;
+  resultReason: string | null;
+  plies: number;
+  eco: string | null;
+  opening: string | null;
+  /** Our engine review, if the game has been analysed. */
+  accuracy: { white: number; black: number } | null;
+  chesscomAccuracy: { white: number; black: number } | null;
+}
+
+export interface GameDetail extends GameSummary {
+  pgn: string;
+  /** Remaining clock time (ms) after each ply, or null if the PGN has no clock data. */
+  clocks: number[] | null;
+}
+
+export interface AnalysisMove {
+  ply: number;
+  san: string;
+  uci: string;
+  color: Side;
+  evalAfter: import('./score').Score;
+  bestBefore: string | null;
+  winLoss: number;
+  accuracy: number;
+  classification: import('./analysis').Classification;
+  isBook: boolean;
+}
+
+export interface GameAnalysis {
+  depth: number;
+  engine: string;
+  createdAt: string;
+  startEval: import('./score').Score;
+  startBest: string | null;
+  accuracy: { white: number; black: number };
+  moves: AnalysisMove[];
+}
+
+export interface GamesPage {
+  games: GameSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

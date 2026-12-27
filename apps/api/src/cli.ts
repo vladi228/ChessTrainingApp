@@ -77,7 +77,12 @@ try {
       process.exitCode = command && !values.help ? 1 : 0;
   }
 } catch (err) {
-  console.error(err instanceof Error ? err.message : err);
+  // Drizzle wraps driver errors ("Failed query: ..."); the useful Postgres message is in `cause`.
+  const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : null;
+  console.error(cause ? `Error: ${cause}` : err instanceof Error ? err.message : err);
+  if (cause && /relation .* does not exist/.test(cause)) {
+    console.error('The tables are missing: did the migrate Job finish? (k -n chess get job chess-migrate)');
+  }
   process.exitCode = 1;
 } finally {
   await pool.end();

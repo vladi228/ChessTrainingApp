@@ -1,6 +1,6 @@
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
-import { buildApp } from '../src/app';
+import { type AppOptions, buildApp } from '../src/app';
 import { createInvite } from '../src/auth/invites';
 import type { Config } from '../src/config';
 import { createDb, type Db } from '../src/db';
@@ -13,7 +13,7 @@ let ipCounter = 0;
 export const nextIp = () => `10.0.${Math.floor(++ipCounter / 250)}.${(ipCounter % 250) + 1}`;
 
 /** Starts the app against the test database; tables are emptied before each test. */
-export function useTestApp(overrides: Partial<Config> = {}) {
+export function useTestApp(overrides: Partial<Config> = {}, options: Pick<AppOptions, 'chesscomFetch'> = {}) {
   const ctx = {} as { app: FastifyInstance; db: Db };
   let pool: ReturnType<typeof createDb>['pool'];
 
@@ -22,7 +22,12 @@ export function useTestApp(overrides: Partial<Config> = {}) {
     const created = createDb(config);
     pool = created.pool;
     ctx.db = created.db;
-    ctx.app = await buildApp({ config, db: created.db, pingDb: async () => void (await pool.query('select 1')) });
+    ctx.app = await buildApp({
+      config,
+      db: created.db,
+      pingDb: async () => void (await pool.query('select 1')),
+      chesscomFetch: options.chesscomFetch ?? (async () => new Response('no network in tests', { status: 503 })),
+    });
   });
   beforeEach(async () => {
     await pool.query('truncate users, sessions, invites cascade');

@@ -10,22 +10,22 @@ export function toWhitePov(score: Score, sideToMove: Color): Score {
 
 /**
  * Winning chances (0–100) for White, from a White-POV score.
- * Same formula as Lichess (https://lichess.org/page/accuracy).
+ * Same as Lichess (https://lichess.org/page/accuracy): centipawns are capped at ±1000, and a
+ * mate counts as ±1000, so converting a mate into a crushing position isn't punished.
  */
 export function winPercent(score: Score): number {
-  if (score.type === 'mate') return score.value > 0 ? 100 : 0;
-  const cp = Math.max(-1000, Math.min(1000, score.value));
+  const cp = score.type === 'mate' ? Math.sign(score.value) * 1000 : Math.max(-1000, Math.min(1000, score.value));
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
 
 /**
- * Accuracy (0–100) of a single move, given the mover's win% before and after it.
- * Lichess formula.
+ * Accuracy (0–100) of a single move, from the mover's win% before and after it.
+ * Lichess formula, including its +1 "uncertainty bonus".
  */
 export function moveAccuracy(winBefore: number, winAfter: number): number {
-  const drop = Math.max(0, winBefore - winAfter);
-  const acc = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669;
-  return Math.max(0, Math.min(100, acc));
+  if (winAfter >= winBefore) return 100;
+  const raw = 103.1668100711649 * Math.exp(-0.04354415386753951 * (winBefore - winAfter)) - 3.166924740191411 + 1;
+  return Math.max(0, Math.min(100, raw));
 }
 
 /** "+0.35", "-1.20", "#3", "-#2" — always from White's point of view. */

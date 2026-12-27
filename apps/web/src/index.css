@@ -19,3 +19,12 @@
     width: min(calc(100vw - 32rem), calc(100vh - 7rem));
   }
 }
+/* Review board has a player bar above and below. */
+.board-size.review {
+  width: min(calc(100vw - 4rem), calc(100vh - 11rem));
+}
+@media (min-width: 64rem) {
+  .board-size.review {
+    width: min(calc(100vw - 32rem), calc(100vh - 11rem));
+  }
+}

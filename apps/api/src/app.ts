@@ -1,14 +1,18 @@
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import { OpeningBook } from '@chess/shared';
+import openingData from '@chess/shared/openings-data';
 import { ZodError } from 'zod';
 import { SESSION_COOKIE, validateSession } from './auth/session';
+import { ChesscomImporter } from './chesscom/importer';
 import type { Config } from './config';
 import type { Db } from './db';
 import type { User } from './db/schema';
 import { ApiError } from './lib/errors';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
+import { gamesRoutes } from './routes/games';
 import { healthRoutes } from './routes/health';
 import { meRoutes } from './routes/me';
 
@@ -22,12 +26,21 @@ declare module 'fastify' {
     db: Db;
     setSessionCookie: (reply: FastifyReply, token: string, expiresAt: Date) => void;
     clearSessionCookie: (reply: FastifyReply) => void;
+    importer: ChesscomImporter;
   }
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-export async function buildApp({ config, db, pingDb }: { config: Config; db: Db; pingDb: () => Promise<void> }) {
+export interface AppOptions {
+  config: Config;
+  db: Db;
+  pingDb: () => Promise<void>;
+  /** Replaces fetch for Chess.com requests (tests). */
+  chesscomFetch?: typeof fetch;
+}
+
+export async function buildApp({ config, db, pingDb, chesscomFetch }: AppOptions) {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? false : { level: config.LOG_LEVEL, redact: ['req.headers.cookie'] },
     trustProxy: config.TRUST_PROXY,
@@ -86,6 +99,10 @@ export async function buildApp({ config, db, pingDb }: { config: Config; db: Db;
     return reply.status(500).send({ error: 'internal' });
   });
 
+  const book = new OpeningBook(openingData);
+  const importer = new ChesscomImporter(db, book, app.log, chesscomFetch ?? fetch, chesscomFetch ? 0 : 300);
+  app.decorate('importer', importer);
+
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'not_found' }));
 
   await app.register(
@@ -94,6 +111,7 @@ export async function buildApp({ config, db, pingDb }: { config: Config; db: Db;
       await api.register(authRoutes, { prefix: '/auth' });
       await api.register(meRoutes, { prefix: '/me' });
       await api.register(adminRoutes, { prefix: '/admin' });
+      await api.register(gamesRoutes, { prefix: '/games', importer, book });
     },
     { prefix: '/api' },
   );

@@ -16,6 +16,8 @@ import { EvalBar } from './EvalBar';
 import { currentFen, useGame } from './gameStore';
 import { LoadPosition } from './LoadPosition';
 import { MoveList } from './MoveList';
+import { OpeningName } from '../../components/OpeningName';
+import { useOpeningBook } from '../../lib/openings';
 
 const NO_LINES: EngineLine[] = [];
 const iconBtn = 'flex-1 rounded bg-neutral-700 py-2 text-lg leading-none hover:bg-neutral-600 disabled:opacity-40';
@@ -84,6 +86,13 @@ export function AnalysisPage() {
     [position.chess, play],
   );
 
+  // Opening name and book moves for the moves on the board.
+  const book = useOpeningBook();
+  const openings = useMemo(
+    () => (book ? book.classify([game.startFen, ...game.plies.map((p) => p.fen)]) : null),
+    [book, game.startFen, game.plies],
+  );
+
   const ply = game.cursor > 0 ? game.plies[game.cursor - 1] : undefined;
   const lastMove = ply ? ([ply.uci.slice(0, 2), ply.uci.slice(2, 4)] as [Key, Key]) : undefined;
 
@@ -139,7 +148,14 @@ export function AnalysisPage() {
 
       <aside className="flex min-w-0 flex-col gap-3">
         <EngineLines fen={fen} gameOverText={position.gameOver} onPlay={play} />
-        <MoveList />
+        <OpeningName opening={openings?.openingAt[game.cursor] ?? null} inBook={openings?.book[game.cursor]} atStart={game.cursor === 0} />
+        <MoveList
+          sans={game.plies.map((p) => p.san)}
+          cursor={game.cursor}
+          startFen={game.startFen}
+          onSelect={game.goTo}
+          annotate={(i) => (openings?.book[i + 1] ? <span className="text-xs text-amber-600">≡</span> : null)}
+        />
         <div className="flex gap-1">
           <button type="button" className={iconBtn} title={t('board.first')} onClick={game.first} disabled={game.cursor === 0}>
             ⏮

@@ -4,7 +4,8 @@
     "nav": {
       "analysis": "Analysis",
       "settings": "Settings",
-      "admin": "Admin"
+      "admin": "Admin",
+      "games": "Games"
     }
   },
   "engine": {
@@ -124,5 +125,104 @@
     "rate_limited": "Too many attempts. Please wait a few minutes.",
     "bad_origin": "Request blocked (wrong origin).",
     "internal": "Something went wrong. Please try again."
+  },
+  "games": {
+    "title": "My games",
+    "needUsername": "Add your Chess.com username in the settings to import your games.",
+    "total_one": "{{count}} game",
+    "total_other": "{{count}} games",
+    "lastImport": "Last import: {{date}}",
+    "neverImported": "Not imported yet. The first import fetches your whole history; later imports only fetch new games.",
+    "importAll": "Import all games",
+    "importNew": "Fetch new games",
+    "importing": "Importing…",
+    "progress_one": "Month {{done}} of {{total}} · {{count}} new game",
+    "progress_other": "Month {{done}} of {{total}} · {{count}} new games",
+    "importDone_one": "Done: {{count}} new game.",
+    "importDone_other": "Done: {{count}} new games.",
+    "errors": {
+      "no_chesscom_username": "Set your Chess.com username in the settings first.",
+      "chesscom_user_not_found": "Chess.com doesn't know this username. Check it in the settings.",
+      "chesscom_unavailable": "Chess.com is not reachable right now. Try again later; months already fetched are kept."
+    },
+    "filters": {
+      "timeClass": "Any time control",
+      "color": "Any color",
+      "result": "Any result",
+      "analyzed": "Analyzed or not"
+    },
+    "values": {
+      "timeClass": {
+        "bullet": "Bullet",
+        "blitz": "Blitz",
+        "rapid": "Rapid",
+        "daily": "Daily"
+      },
+      "color": {
+        "white": "White",
+        "black": "Black"
+      },
+      "result": {
+        "win": "Win",
+        "loss": "Loss",
+        "draw": "Draw"
+      },
+      "analyzed": {
+        "yes": "Analyzed",
+        "no": "Not analyzed"
+      }
+    },
+    "empty": "No games yet.",
+    "notAnalyzed": "—",
+    "range": "{{from}}–{{to}} of {{total}}"
+  },
+  "openings": {
+    "book": "Book",
+    "unknown": "Opening unknown",
+    "start": "Starting position"
+  },
+  "review": {
+    "loading": "Loading game…",
+    "you": "you",
+    "accuracy": "Accuracy",
+    "chesscomAccuracy": "Chess.com accuracy: {{white}} / {{black}}",
+    "analyze": "Analyze game",
+    "reanalyze": "Analyze again",
+    "progress": "Analyzing position {{done}} of {{total}}…",
+    "cancel": "Cancel",
+    "analyzedWith": "Analyzed at depth {{depth}} ({{engine}}) on {{date}}.",
+    "back": "My games",
+    "openInAnalysis": "Open in analysis board",
+    "bestWas": "Best was {{move}}",
+    "class": {
+      "book": "Book",
+      "best": "Best",
+      "excellent": "Excellent",
+      "good": "Good",
+      "inaccuracy": "Inaccuracy",
+      "mistake": "Mistake",
+      "blunder": "Blunder"
+    },
+    "moveIs": {
+      "book": "{{move}} is a book move",
+      "best": "{{move}} is the best move",
+      "excellent": "{{move}} is excellent",
+      "good": "{{move}} is good",
+      "inaccuracy": "{{move}} is an inaccuracy",
+      "mistake": "{{move}} is a mistake",
+      "blunder": "{{move}} is a blunder"
+    },
+    "reason": {
+      "resigned": "by resignation",
+      "checkmated": "by checkmate",
+      "timeout": "on time",
+      "abandoned": "game abandoned",
+      "agreed": "by agreement",
+      "repetition": "by repetition",
+      "stalemate": "by stalemate",
+      "insufficient": "insufficient material",
+      "50move": "50-move rule",
+      "timevsinsufficient": "timeout vs insufficient material"
+    }
   }
 }

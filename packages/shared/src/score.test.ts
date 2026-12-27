@@ -11,14 +11,16 @@ describe('winPercent', () => {
   it('grows with the advantage', () => {
     expect(winPercent({ type: 'cp', value: 300 })).toBeGreaterThan(winPercent({ type: 'cp', value: 100 }));
   });
-  it('handles mate scores', () => {
-    expect(winPercent({ type: 'mate', value: 3 })).toBe(100);
-    expect(winPercent({ type: 'mate', value: -2 })).toBe(0);
+  it('treats mate like ±1000 cp', () => {
+    expect(winPercent({ type: 'mate', value: 3 })).toBeCloseTo(winPercent({ type: 'cp', value: 1000 }));
+    expect(winPercent({ type: 'mate', value: -2 })).toBeCloseTo(winPercent({ type: 'cp', value: -1000 }));
+    expect(winPercent({ type: 'mate', value: 3 })).toBeGreaterThan(97);
   });
 });
 
 describe('moveAccuracy', () => {
-  it('is ~100 when nothing is lost', () => expect(moveAccuracy(60, 60)).toBeCloseTo(100, 0));
+  it('is 100 when nothing is lost', () => expect(moveAccuracy(60, 60)).toBe(100));
+  it('matches Lichess for a 10% drop', () => expect(moveAccuracy(60, 50)).toBeCloseTo(64.6, 1));
   it('never exceeds 100 when the position improves', () => expect(moveAccuracy(40, 70)).toBeLessThanOrEqual(100));
   it('is low for a big drop', () => expect(moveAccuracy(80, 20)).toBeLessThan(10));
 });

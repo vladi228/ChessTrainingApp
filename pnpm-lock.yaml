@@ -19,6 +19,9 @@ importers:
       '@node-rs/argon2':
         specifier: ^2.2.2
         version: 2.2.2
+      chess.js:
+        specifier: ^1.4.0
+        version: 1.4.0
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -123,6 +126,9 @@ importers:
 
   packages/shared:
     devDependencies:
+      chess.js:
+        specifier: ^1.4.0
+        version: 1.4.0
       typescript:
         specifier: ^7.1.2
         version: 7.1.2

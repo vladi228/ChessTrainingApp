@@ -13,6 +13,8 @@ export interface Settings {
   depth: number;
   analysisOn: boolean;
   showArrows: boolean;
+  /** Depth for reviewing whole games (each position). */
+  reviewDepth: number;
 }
 
 interface SettingsStore extends Settings {
@@ -29,8 +31,14 @@ export const useSettings = create<SettingsStore>()(
       depth: 30,
       analysisOn: true,
       showArrows: true,
+      reviewDepth: 18,
       update: (patch) => set(patch),
     }),
-    { name: 'chess-trainer:settings', version: 1 },
+    {
+      name: 'chess-trainer:settings',
+      version: 2,
+      // v1 → v2: added reviewDepth (zustand merges the rest of the stored settings).
+      migrate: (state) => ({ reviewDepth: 18, ...(state as object) }) as SettingsStore,
+    },
   ),
 );

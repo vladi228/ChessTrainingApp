@@ -4,7 +4,8 @@
     "nav": {
       "analysis": "Анализ",
       "settings": "Настройки",
-      "admin": "Админ"
+      "admin": "Админ",
+      "games": "Партии"
     }
   },
   "engine": {
@@ -126,5 +127,110 @@
     "rate_limited": "Слишком много попыток. Подождите несколько минут.",
     "bad_origin": "Запрос заблокирован (неверный источник).",
     "internal": "Что-то пошло не так. Попробуйте ещё раз."
+  },
+  "games": {
+    "title": "Мои партии",
+    "needUsername": "Укажите ник на Chess.com в настройках, чтобы загрузить партии.",
+    "total_one": "{{count}} партия",
+    "total_few": "{{count}} партии",
+    "total_many": "{{count}} партий",
+    "total_other": "{{count}} партии",
+    "lastImport": "Последняя загрузка: {{date}}",
+    "neverImported": "Ещё не загружено. Первая загрузка скачает всю историю, дальше — только новые партии.",
+    "importAll": "Загрузить все партии",
+    "importNew": "Загрузить новые",
+    "importing": "Загрузка…",
+    "progress_one": "Месяц {{done}} из {{total}} · {{count}} новая партия",
+    "progress_few": "Месяц {{done}} из {{total}} · {{count}} новые партии",
+    "progress_many": "Месяц {{done}} из {{total}} · {{count}} новых партий",
+    "progress_other": "Месяц {{done}} из {{total}} · {{count}} новых партии",
+    "importDone_one": "Готово: {{count}} новая партия.",
+    "importDone_few": "Готово: {{count}} новые партии.",
+    "importDone_many": "Готово: {{count}} новых партий.",
+    "importDone_other": "Готово: {{count}} новых партии.",
+    "errors": {
+      "no_chesscom_username": "Сначала укажите ник на Chess.com в настройках.",
+      "chesscom_user_not_found": "На Chess.com нет такого игрока. Проверьте ник в настройках.",
+      "chesscom_unavailable": "Chess.com сейчас недоступен. Попробуйте позже — уже скачанные месяцы сохранены."
+    },
+    "filters": {
+      "timeClass": "Любой контроль",
+      "color": "Любой цвет",
+      "result": "Любой результат",
+      "analyzed": "С анализом или без"
+    },
+    "values": {
+      "timeClass": {
+        "bullet": "Пуля",
+        "blitz": "Блиц",
+        "rapid": "Рапид",
+        "daily": "По переписке"
+      },
+      "color": {
+        "white": "Белые",
+        "black": "Чёрные"
+      },
+      "result": {
+        "win": "Победа",
+        "loss": "Поражение",
+        "draw": "Ничья"
+      },
+      "analyzed": {
+        "yes": "С анализом",
+        "no": "Без анализа"
+      }
+    },
+    "empty": "Партий пока нет.",
+    "notAnalyzed": "—",
+    "range": "{{from}}–{{to}} из {{total}}"
+  },
+  "openings": {
+    "book": "Теория",
+    "unknown": "Дебют не определён",
+    "start": "Начальная позиция"
+  },
+  "review": {
+    "loading": "Загрузка партии…",
+    "you": "вы",
+    "accuracy": "Точность",
+    "chesscomAccuracy": "Точность по Chess.com: {{white}} / {{black}}",
+    "analyze": "Анализировать партию",
+    "reanalyze": "Анализировать заново",
+    "progress": "Анализ позиции {{done}} из {{total}}…",
+    "cancel": "Отмена",
+    "analyzedWith": "Анализ на глубине {{depth}} ({{engine}}), {{date}}.",
+    "back": "Мои партии",
+    "openInAnalysis": "Открыть на доске анализа",
+    "bestWas": "Лучше было {{move}}",
+    "class": {
+      "book": "Теория",
+      "best": "Лучший",
+      "excellent": "Отличный",
+      "good": "Хороший",
+      "inaccuracy": "Неточность",
+      "mistake": "Ошибка",
+      "blunder": "Зевок"
+    },
+    "moveIs": {
+      "book": "{{move}} — теоретический ход",
+      "best": "{{move}} — лучший ход",
+      "excellent": "{{move}} — отличный ход",
+      "good": "{{move}} — хороший ход",
+      "inaccuracy": "{{move}} — неточность",
+      "mistake": "{{move}} — ошибка",
+      "blunder": "{{move}} — зевок"
+    },
+    "reason": {
+      "resigned": "сдача",
+      "checkmated": "мат",
+      "timeout": "по времени",
+      "abandoned": "партия покинута",
+      "agreed": "по соглашению",
+      "repetition": "повторение позиции",
+      "stalemate": "пат",
+      "insufficient": "недостаточно материала",
+      "50move": "правило 50 ходов",
+      "timevsinsufficient": "время против недостатка материала"
+    }
   }
 }

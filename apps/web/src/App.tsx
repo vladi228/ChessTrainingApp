@@ -7,6 +7,8 @@ import { AdminPage } from './features/admin/AdminPage';
 import { AnalysisPage } from './features/analysis/AnalysisPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
+import { GameReviewPage } from './features/games/GameReviewPage';
+import { GamesPage } from './features/games/GamesPage';
 import { useAuth } from './lib/auth';
 
 export function App() {
@@ -23,6 +25,22 @@ export function App() {
             <Route path="/" element={<AnalysisPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/games"
+              element={
+                <RequireAuth>
+                  <GamesPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/games/:id"
+              element={
+                <RequireAuth>
+                  <GameReviewPage />
+                </RequireAuth>
+              }
+            />
             <Route
               path="/settings"
               element={

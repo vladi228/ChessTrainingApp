@@ -58,3 +58,35 @@ export const CreateInviteBody = z
   .strict();
 
 export const IdParams = z.object({ id: z.uuid() });
+
+export const GamesQuery = z.object({
+  timeClass: z.enum(['bullet', 'blitz', 'rapid', 'daily']).optional(),
+  color: z.enum(['white', 'black']).optional(),
+  result: z.enum(['win', 'loss', 'draw']).optional(),
+  analyzed: z.enum(['yes', 'no']).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+const ScoreSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('cp'), value: z.number().int().min(-100_000).max(100_000) }),
+  z.object({ type: z.literal('mate'), value: z.number().int().min(-500).max(500) }),
+]);
+
+export const SaveAnalysisBody = z.object({
+  depth: z.number().int().min(1).max(99),
+  engine: z.string().trim().min(1).max(100),
+  /** One per position: start position, then after each ply. */
+  evals: z
+    .array(
+      z.object({
+        score: ScoreSchema,
+        best: z
+          .string()
+          .regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)
+          .nullable(),
+      }),
+    )
+    .min(2)
+    .max(2001),
+});
