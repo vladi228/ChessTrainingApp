@@ -2,7 +2,9 @@
   "app": {
     "title": "Шахматный тренер",
     "nav": {
-      "analysis": "Анализ"
+      "analysis": "Анализ",
+      "settings": "Настройки",
+      "admin": "Админ"
     }
   },
   "engine": {
@@ -59,5 +61,70 @@
     "fen": "FEN",
     "copy": "Копировать",
     "copied": "Скопировано!"
+  },
+  "auth": {
+    "login": "Войти",
+    "logout": "Выйти",
+    "register": "Создать аккаунт",
+    "loginTitle": "Вход",
+    "registerTitle": "Регистрация",
+    "username": "Имя пользователя",
+    "password": "Пароль",
+    "passwordConfirm": "Повторите пароль",
+    "inviteCode": "Код приглашения",
+    "inviteOnly": "Регистрация только по приглашению. Попросите код у администратора.",
+    "usernameHint": "{{min}}–{{max}} символов: строчные латинские буквы, цифры, _ и -",
+    "passwordHint": "Минимум {{min}} символов",
+    "passwordsDiffer": "Пароли не совпадают.",
+    "noAccount": "Ещё нет аккаунта?",
+    "haveInvite": "У меня есть код приглашения",
+    "haveAccount": "Уже есть аккаунт?"
+  },
+  "account": {
+    "title": "Настройки",
+    "profile": "Профиль",
+    "chesscom": "Ник на Chess.com",
+    "chesscomHint": "Нужен для импорта ваших партий (скоро).",
+    "chesscomInvalid": "Это не похоже на ник Chess.com.",
+    "save": "Сохранить",
+    "saved": "Сохранено.",
+    "changePassword": "Сменить пароль",
+    "currentPassword": "Текущий пароль",
+    "newPassword": "Новый пароль",
+    "passwordChanged": "Пароль изменён. На других устройствах выполнен выход."
+  },
+  "admin": {
+    "title": "Админ",
+    "invites": "Приглашения",
+    "users": "Пользователи",
+    "note": "Заметка",
+    "notePlaceholder": "Для кого?",
+    "validFor": "Действует",
+    "days_one": "{{count}} день",
+    "days_few": "{{count}} дня",
+    "days_many": "{{count}} дней",
+    "days_other": "{{count}} дня",
+    "makesAdmin": "Админ",
+    "create": "Создать приглашение",
+    "noInvites": "Приглашений пока нет.",
+    "copyLink": "Копировать ссылку",
+    "delete": "Удалить",
+    "usedBy": "использовал {{user}}, {{date}}",
+    "expired": "истекло",
+    "validUntil": "действует до {{date}}",
+    "since": "с {{date}}"
+  },
+  "errors": {
+    "invalid_input": "Проверьте введённые данные.",
+    "invalid_credentials": "Неверное имя пользователя или пароль.",
+    "invalid_invite": "Код приглашения неверный, уже использован или истёк.",
+    "username_taken": "Это имя пользователя уже занято.",
+    "wrong_password": "Текущий пароль неверный.",
+    "unauthorized": "Пожалуйста, войдите.",
+    "forbidden": "Недостаточно прав.",
+    "not_found": "Не найдено.",
+    "rate_limited": "Слишком много попыток. Подождите несколько минут.",
+    "bad_origin": "Запрос заблокирован (неверный источник).",
+    "internal": "Что-то пошло не так. Попробуйте ещё раз."
   }
 }

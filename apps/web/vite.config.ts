@@ -11,6 +11,10 @@ const crossOriginIsolation = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { headers: crossOriginIsolation },
+  server: {
+    headers: crossOriginIsolation,
+    // The API runs separately in development (pnpm --filter @chess/api dev).
+    proxy: { '/api': 'http://localhost:3000' },
+  },
   preview: { headers: crossOriginIsolation },
 });

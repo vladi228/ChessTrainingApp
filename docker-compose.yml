@@ -1,0 +1,21 @@
+# Local development database: docker compose up -d
+# Port 54329 so it doesn't clash with a Postgres already running on the machine.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: chess
+      POSTGRES_USER: chess
+      POSTGRES_PASSWORD: chess
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "chess", "-d", "chess"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

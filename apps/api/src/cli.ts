@@ -1,0 +1,84 @@
+// Admin commands, run inside the API container:
+//   k -n chess exec deploy/chess-api -- node dist/cli.js invite --admin
+import { randomBytes } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { eq } from 'drizzle-orm';
+import { createInvite } from './auth/invites';
+import { hashPassword } from './auth/password';
+import { deleteUserSessions } from './auth/session';
+import { loadConfig } from './config';
+import { createDb } from './db';
+import { users } from './db/schema';
+
+const HELP = `Usage: cli <command>
+
+  invite [--admin] [--note TEXT] [--days N]   create an invite code (default: 7 days)
+  reset-password USERNAME                     set a new random password, log out everywhere
+  set-admin USERNAME [--off]                  give (or take away) admin rights
+  users                                       list users`;
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    admin: { type: 'boolean', default: false },
+    off: { type: 'boolean', default: false },
+    note: { type: 'string' },
+    days: { type: 'string' },
+    help: { type: 'boolean', short: 'h', default: false },
+  },
+});
+const [command, arg] = positionals;
+
+const { pool, db } = createDb(loadConfig());
+
+async function findUser(username: string | undefined) {
+  if (!username) throw new Error('missing USERNAME');
+  const [user] = await db.select().from(users).where(eq(users.username, username.toLowerCase())).limit(1);
+  if (!user) throw new Error(`no user "${username}"`);
+  return user;
+}
+
+try {
+  switch (command) {
+    case 'invite': {
+      const invite = await createInvite(db, {
+        makesAdmin: values.admin,
+        note: values.note,
+        days: values.days ? Number(values.days) : undefined,
+      });
+      console.log(`Invite code: ${invite.code}${invite.makesAdmin ? '  (admin)' : ''}`);
+      console.log(`Valid until: ${invite.expiresAt.toISOString()}`);
+      console.log('Register at: /register?code=' + invite.code);
+      break;
+    }
+    case 'reset-password': {
+      const user = await findUser(arg);
+      const password = randomBytes(12).toString('base64url');
+      await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, user.id));
+      await deleteUserSessions(db, user.id);
+      console.log(`New password for ${user.username}: ${password}`);
+      console.log('Change it after logging in (Settings).');
+      break;
+    }
+    case 'set-admin': {
+      const user = await findUser(arg);
+      await db.update(users).set({ isAdmin: !values.off }).where(eq(users.id, user.id));
+      console.log(`${user.username} is ${values.off ? 'no longer' : 'now'} an admin`);
+      break;
+    }
+    case 'users': {
+      const rows = await db.select().from(users).orderBy(users.createdAt);
+      for (const u of rows) console.log(`${u.username}${u.isAdmin ? ' (admin)' : ''}  since ${u.createdAt.toISOString().slice(0, 10)}`);
+      if (rows.length === 0) console.log('no users yet');
+      break;
+    }
+    default:
+      console.log(HELP);
+      process.exitCode = command && !values.help ? 1 : 0;
+  }
+} catch (err) {
+  console.error(err instanceof Error ? err.message : err);
+  process.exitCode = 1;
+} finally {
+  await pool.end();
+}

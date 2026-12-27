@@ -130,7 +130,7 @@ try {
     return { wrap: r('.cg-wrap'), board: r('cg-board'), square: Math.round(document.querySelector('cg-board piece').getBoundingClientRect().width) };
   })()`);
   console.log('board size:', JSON.stringify(box));
-  console.log('RU title:', await evaluate(`document.querySelector('header span').textContent`));
+  console.log('RU title:', await evaluate(`document.querySelector('header a').textContent`));
   console.log('ru screenshot:', await screenshot('ruy-lopez-ru.png'));
 
   const errors = logs.filter((l) => /error|exception/i.test(l));

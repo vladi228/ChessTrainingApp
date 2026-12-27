@@ -9,6 +9,9 @@ export const LANGUAGES = [
   { code: 'ru', label: 'RU' },
 ] as const;
 
+// Registered before init so the language picked on page load is applied too.
+i18n.on('languageChanged', (lng) => document.documentElement.setAttribute('lang', lng));
+
 void i18n
   .use(LanguageDetector)
   .use(initReactI18next)
@@ -20,7 +23,5 @@ void i18n
     interpolation: { escapeValue: false },
     detection: { order: ['localStorage', 'navigator'], lookupLocalStorage: 'chess-trainer:lang', caches: ['localStorage'] },
   });
-
-i18n.on('languageChanged', (lng) => document.documentElement.setAttribute('lang', lng));
 
 export default i18n;

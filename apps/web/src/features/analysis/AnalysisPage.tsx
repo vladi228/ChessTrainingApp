@@ -49,6 +49,9 @@ export function AnalysisPage() {
     void analyzePosition(fen, useSettings.getState());
   }, [fen, position.gameOver, analysisOn, flavor, threads, hashMb, multiPv, depth]);
 
+  // Leaving the page: don't keep the engine busy in the background.
+  useEffect(() => () => stopAnalysis(), []);
+
   // Keep showing the previous score until the new position has one (avoids the bar jumping to 0).
   const lastScore = useRef<Score | null>(null);
   const linesForFen = engine.fen === fen ? engine.lines : NO_LINES;

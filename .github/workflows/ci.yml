@@ -12,8 +12,23 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     container: node:22-bookworm-slim
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chess
+          POSTGRES_USER: chess
+          POSTGRES_PASSWORD: chess-ci
+        options: >-
+          --health-cmd "pg_isready -U chess -d chess"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # API tests create and use a separate "chess_test" database on this server.
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: chess
+      DB_PASSWORD: chess-ci
     steps:
       - uses: actions/checkout@v7.0.1
       - run: corepack enable
@@ -21,13 +36,25 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Migrations are up to date
+        working-directory: apps/api
+        run: |
+          before=$(ls drizzle/*.sql | wc -l)
+          pnpm exec drizzle-kit generate --name check
+          if [ "$(ls drizzle/*.sql | wc -l)" != "$before" ]; then
+            echo "::error::src/db/schema.ts changed without a migration. Run: pnpm --filter @chess/api db:generate"
+            exit 1
+          fi
 
   image:
     needs: checks
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        part: [web, api]
     steps:
       - uses: actions/checkout@v7.0.1
-      # Pull requests only: on main, images.yml builds and pushes the image.
+      # Pull requests only: on main, images.yml builds and pushes the images.
       - name: Build image
-        run: docker build --file apps/web/Dockerfile --tag chess-web:${{ github.sha }} .
+        run: docker build --file apps/${{ matrix.part }}/Dockerfile --tag chess-${{ matrix.part }}:${{ github.sha }} .

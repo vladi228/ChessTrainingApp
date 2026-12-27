@@ -2,7 +2,9 @@
   "app": {
     "title": "Chess Trainer",
     "nav": {
-      "analysis": "Analysis"
+      "analysis": "Analysis",
+      "settings": "Settings",
+      "admin": "Admin"
     }
   },
   "engine": {
@@ -59,5 +61,68 @@
     "fen": "FEN",
     "copy": "Copy",
     "copied": "Copied!"
+  },
+  "auth": {
+    "login": "Log in",
+    "logout": "Log out",
+    "register": "Create account",
+    "loginTitle": "Log in",
+    "registerTitle": "Create account",
+    "username": "Username",
+    "password": "Password",
+    "passwordConfirm": "Repeat password",
+    "inviteCode": "Invite code",
+    "inviteOnly": "Registration is by invitation only. Ask the admin for an invite code.",
+    "usernameHint": "{{min}}–{{max}} characters: lowercase letters, digits, _ and -",
+    "passwordHint": "At least {{min}} characters",
+    "passwordsDiffer": "The passwords do not match.",
+    "noAccount": "No account yet?",
+    "haveInvite": "I have an invite code",
+    "haveAccount": "Already have an account?"
+  },
+  "account": {
+    "title": "Settings",
+    "profile": "Profile",
+    "chesscom": "Chess.com username",
+    "chesscomHint": "Used to import your games (coming soon).",
+    "chesscomInvalid": "That does not look like a Chess.com username.",
+    "save": "Save",
+    "saved": "Saved.",
+    "changePassword": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "passwordChanged": "Password changed. Other devices were logged out."
+  },
+  "admin": {
+    "title": "Admin",
+    "invites": "Invites",
+    "users": "Users",
+    "note": "Note",
+    "notePlaceholder": "Who is it for?",
+    "validFor": "Valid for",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "makesAdmin": "Admin",
+    "create": "Create invite",
+    "noInvites": "No invites yet.",
+    "copyLink": "Copy link",
+    "delete": "Delete",
+    "usedBy": "used by {{user}} on {{date}}",
+    "expired": "expired",
+    "validUntil": "valid until {{date}}",
+    "since": "since {{date}}"
+  },
+  "errors": {
+    "invalid_input": "Please check your input.",
+    "invalid_credentials": "Wrong username or password.",
+    "invalid_invite": "This invite code is invalid, used or expired.",
+    "username_taken": "This username is already taken.",
+    "wrong_password": "The current password is wrong.",
+    "unauthorized": "Please log in.",
+    "forbidden": "You are not allowed to do that.",
+    "not_found": "Not found.",
+    "rate_limited": "Too many attempts. Please wait a few minutes.",
+    "bad_origin": "Request blocked (wrong origin).",
+    "internal": "Something went wrong. Please try again."
   }
 }

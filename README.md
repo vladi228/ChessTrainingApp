@@ -4,20 +4,30 @@ Chess analysis and opening trainer that runs Stockfish 19 (full NNUE, multi-thre
 
 ## Status
 
-Milestone 1 (done): analysis board with live Stockfish evaluation, engine settings, PGN/FEN loading, EN/RU UI.
-
-Coming next: accounts, Chess.com import, full-game analysis, profile insights, opening drills.
+- Step 1 (done): analysis board with live Stockfish evaluation, engine settings, PGN/FEN loading, EN/RU UI.
+- Step 2 (done): API with Postgres, invite-only accounts (username + password), settings, admin page.
+- Coming next: Chess.com import, full-game analysis, profile insights, opening drills.
 
 ## Development
 
-Requires Node 22+ and pnpm 10.
+Requires Node 22+, pnpm 10 and Docker (for the local database).
 
 ```bash
 pnpm install
-pnpm dev        # http://localhost:5173
-pnpm test
+docker compose up -d                      # Postgres on localhost:54329
+pnpm --filter @chess/api migrate          # create the tables
+pnpm --filter @chess/api cli invite --admin   # first admin invite code
+pnpm --filter @chess/api dev              # API on :3000
+pnpm dev                                  # web on :5173, proxies /api to :3000
+```
+
+Then open `http://localhost:5173/register?code=<code>`.
+
+```bash
+pnpm test        # all tests (API tests use a separate chess_test database)
 pnpm typecheck
-pnpm build      # apps/web/dist
+pnpm build
+pnpm --filter @chess/api db:generate      # after changing apps/api/src/db/schema.ts
 ```
 
 `pnpm dev` and `pnpm build` copy the Stockfish WASM files (~200 MB) from `node_modules/stockfish` into `apps/web/public/engine/`. These files are git-ignored.
@@ -31,14 +41,19 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-The Vite dev and preview servers already send them. Without them, the app falls back to the single-threaded engine.
+The Vite dev and preview servers and the production nginx send them. Without them, the app falls back to the single-threaded engine.
 
 ## Layout
 
 ```
-apps/web/         React + Vite frontend
-packages/shared/  UCI parsing, eval / win% / accuracy formulas (shared with the future server worker)
+apps/web/         React + Vite frontend (Dockerfile: nginx with the built app + Stockfish)
+apps/api/         Fastify API, Drizzle ORM + Postgres (Dockerfile: API + migrate + admin CLI)
+packages/shared/  API types, UCI parsing, eval / win% / accuracy formulas
 ```
+
+## Deployment
+
+GitHub Actions builds `ghcr.io/vladi228/chess-web` and `ghcr.io/vladi228/chess-api` on every push to `main`. Kubernetes manifests live in a separate (private) cluster repository.
 
 ## License
 
