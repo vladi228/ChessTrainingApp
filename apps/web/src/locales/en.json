@@ -61,7 +61,9 @@
     "invalid": "That is not a valid PGN or FEN.",
     "fen": "FEN",
     "copy": "Copy",
-    "copied": "Copied!"
+    "copied": "Copied!",
+    "gameTitle": "Load game",
+    "paste": "PGN / FEN"
   },
   "auth": {
     "login": "Log in",
@@ -250,7 +252,8 @@
       "deep": "Deep (up to {{seconds}} s)"
     },
     "startHint": "Step through the moves with ← → or the buttons under the board.",
-    "analyzeHint": "Analyze the game to see how good every move was."
+    "analyzeHint": "Analyze the game to see how good every move was.",
+    "reviewShort": "Review"
   },
   "online": {
     "title": "Load a game from Chess.com or Lichess",
@@ -293,6 +296,8 @@
       "not_configured": "The Lichess players database needs a Lichess API token on the server (LICHESS_TOKEN). Masters works without it.",
       "rate_limited": "Lichess asks to slow down. Try again in a minute.",
       "unavailable": "The opening explorer is not reachable right now."
-    }
+    },
+    "showAll": "Show all {{count}} moves",
+    "showLess": "Show fewer"
   }
 }

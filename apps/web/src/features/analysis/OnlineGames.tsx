@@ -20,22 +20,16 @@ import { useOpeningBook } from '../../lib/openings';
 import { useSettings } from '../../lib/settings';
 import { useGame } from './gameStore';
 
-const SOURCES: { id: OnlineSource; label: string }[] = [
-  { id: 'chesscom', label: 'Chess.com' },
-  { id: 'lichess', label: 'Lichess' },
-];
-
 /** Where to continue when "Load older games" is pressed. */
 type Cursor = { source: 'chesscom'; archives: string[]; next: number } | { source: 'lichess'; until: number } | null;
 
 /** Search any Chess.com or Lichess player and load one of their games onto the board. */
-export function OnlineGames() {
+export function OnlineGames({ source }: { source: OnlineSource }) {
   const { t, i18n } = useTranslation();
   const settings = useSettings();
   const user = useAuth((s) => s.user);
   const chesscomUsername = user?.chesscomUsername;
   const viaServer = !!user;
-  const [source, setSource] = useState<OnlineSource>(settings.onlineSource);
   const [query, setQuery] = useState(settings.onlineUsername || chesscomUsername || '');
   const [searched, setSearched] = useState('');
   const [games, setGames] = useState<OnlineGame[]>([]);
@@ -44,8 +38,6 @@ export function OnlineGames() {
   const [error, setError] = useState<string | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  // Open when the board is empty; afterwards it stays as the user leaves it.
-  const [startOpen] = useState(() => useGame.getState().plies.length === 0);
 
   // The account loads after the page: fill in your own Chess.com username if nothing was typed yet.
   useEffect(() => {
@@ -162,84 +154,69 @@ export function OnlineGames() {
   const date = (ms: number) => new Date(ms).toLocaleDateString(i18n.resolvedLanguage, { day: 'numeric', month: 'short', year: 'numeric' });
 
   return (
-    <details className="rounded-lg bg-neutral-800" open={startOpen}>
-      <summary className="cursor-pointer px-3 py-2 text-sm font-semibold select-none">{t('online.title')}</summary>
-      <div className="grid gap-2 border-t border-neutral-700 px-3 py-3 text-sm">
-        <div className="flex overflow-hidden rounded border border-neutral-700 text-xs">
-          {SOURCES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSource(s.id)}
-              className={`flex-1 px-2 py-1.5 ${source === s.id ? 'bg-neutral-700 font-semibold' : 'hover:bg-neutral-700/50'}`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-        <form onSubmit={search} className="flex gap-2">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t(source === 'chesscom' ? 'online.placeholderChesscom' : 'online.placeholderLichess')}
-            aria-label={t('online.username')}
-            className="min-w-0 flex-1 rounded bg-neutral-900 px-2 py-1.5"
-          />
-          <button type="submit" disabled={loading} className="rounded bg-emerald-700 px-3 py-1.5 font-semibold hover:bg-emerald-600 disabled:opacity-50">
-            {t('online.search')}
-          </button>
-        </form>
+    <div className="grid gap-2">
+      <form onSubmit={search} className="flex gap-2">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t(source === 'chesscom' ? 'online.placeholderChesscom' : 'online.placeholderLichess')}
+          aria-label={t('online.username')}
+          className="min-w-0 flex-1 rounded bg-neutral-900 px-2 py-1.5"
+        />
+        <button type="submit" disabled={loading} className="rounded bg-emerald-700 px-3 py-1.5 font-semibold hover:bg-emerald-600 disabled:opacity-50">
+          {t('online.search')}
+        </button>
+      </form>
 
-        {error && <p className="text-xs text-red-400">{error}</p>}
-        {searched && !loading && games.length === 0 && !error && <p className="text-xs text-neutral-400">{t('online.noGames')}</p>}
+      {error && <p className="text-xs text-red-400">{error}</p>}
+      {searched && !loading && games.length === 0 && !error && <p className="text-xs text-neutral-400">{t('online.noGames')}</p>}
 
-        {games.length > 0 && (
-          <ul className="max-h-80 divide-y divide-neutral-700/60 overflow-y-auto rounded bg-neutral-900/50">
-            {games.map((g) => {
-              const outcome = outcomeFor(g, searched);
-              const color = colorOf(g, searched);
-              const opponent = color === 'white' ? g.black : color === 'black' ? g.white : null;
-              return (
-                <li key={g.id}>
-                  <button
-                    type="button"
-                    onClick={() => open(g, searched)}
-                    className={`grid w-full grid-cols-[1.75rem_1fr_auto] items-center gap-2 px-2 py-1.5 text-left hover:bg-neutral-700/50 ${loadedId === g.id ? 'bg-emerald-900/40' : ''}`}
-                  >
-                    <span className={`grid h-6 w-6 place-items-center rounded text-[11px] font-bold ${outcome ? resultBadge[outcome].className : 'bg-neutral-700'}`}>
-                      {outcome ? resultBadge[outcome].letter : '·'}
+      {games.length > 0 && (
+        <ul className="max-h-80 divide-y divide-neutral-700/60 overflow-y-auto rounded bg-neutral-900/50">
+          {games.map((g) => {
+            const outcome = outcomeFor(g, searched);
+            const color = colorOf(g, searched);
+            const opponent = color === 'white' ? g.black : color === 'black' ? g.white : null;
+            return (
+              <li key={g.id}>
+                <button
+                  type="button"
+                  onClick={() => open(g, searched)}
+                  className={`grid w-full grid-cols-[1.75rem_1fr_auto] items-center gap-2 px-2 py-1.5 text-left hover:bg-neutral-700/50 ${loadedId === g.id ? 'bg-emerald-900/40' : ''}`}
+                >
+                  <span className={`grid h-6 w-6 place-items-center rounded text-[11px] font-bold ${outcome ? resultBadge[outcome].className : 'bg-neutral-700'}`}>
+                    {outcome ? resultBadge[outcome].letter : '·'}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate">
+                      {opponent ? (
+                        <>
+                          {t('online.vs')} {opponent.name} <span className="text-neutral-500">({opponent.rating ?? '?'})</span>
+                        </>
+                      ) : (
+                        `${g.white.name} – ${g.black.name}`
+                      )}
                     </span>
-                    <span className="min-w-0">
-                      <span className="block truncate">
-                        {opponent ? (
-                          <>
-                            {t('online.vs')} {opponent.name} <span className="text-neutral-500">({opponent.rating ?? '?'})</span>
-                          </>
-                        ) : (
-                          `${g.white.name} – ${g.black.name}`
-                        )}
-                      </span>
-                      <span className="block truncate text-xs text-neutral-500">{openings.get(g.id) ?? '—'}</span>
-                    </span>
-                    <span className="text-right text-xs text-neutral-400">
-                      <span className="block">{t(`games.values.timeClass.${g.speed}`, { defaultValue: g.speed })} {formatTimeControl(g.timeControl)}</span>
-                      <span className="block text-neutral-500">{date(g.playedAt)}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                    <span className="block truncate text-xs text-neutral-500">{openings.get(g.id) ?? '—'}</span>
+                  </span>
+                  <span className="text-right text-xs text-neutral-400">
+                    <span className="block">{t(`games.values.timeClass.${g.speed}`, { defaultValue: g.speed })} {formatTimeControl(g.timeControl)}</span>
+                    <span className="block text-neutral-500">{date(g.playedAt)}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-        {loading && <p className="text-xs text-neutral-400">{t('online.loading')}</p>}
-        {cursor && !loading && (
-          <button type="button" onClick={more} className="justify-self-center text-xs text-emerald-400 hover:underline">
-            {t('online.more')}
-          </button>
-        )}
-        <p className="text-[11px] text-neutral-500">{t('online.hint')}</p>
-      </div>
-    </details>
+      {loading && <p className="text-xs text-neutral-400">{t('online.loading')}</p>}
+      {cursor && !loading && (
+        <button type="button" onClick={more} className="justify-self-center text-xs text-emerald-400 hover:underline">
+          {t('online.more')}
+        </button>
+      )}
+      <p className="text-[11px] text-neutral-500">{t('online.hint')}</p>
+    </div>
   );
 }

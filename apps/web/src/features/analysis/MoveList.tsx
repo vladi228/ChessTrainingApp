@@ -11,9 +11,11 @@ interface Props {
   annotate?: (ply: number) => ReactNode;
   /** Extra classes for the scroll area (height). */
   className?: string;
+  /** Compact: moves flow like text ("1. e4 e5 2. Nf3 …"), no card or title, for use inside another card. */
+  inline?: boolean;
 }
 
-export function MoveList({ sans, cursor, startFen, onSelect, annotate, className = 'max-h-64 lg:max-h-none lg:flex-1' }: Props) {
+export function MoveList({ sans, cursor, startFen, onSelect, annotate, className = 'max-h-64 lg:max-h-none lg:flex-1', inline = false }: Props) {
   const { t } = useTranslation();
   const activeRef = useRef<HTMLButtonElement>(null);
 
@@ -46,20 +48,38 @@ export function MoveList({ sans, cursor, startFen, onSelect, annotate, className
     else row.black = i;
   });
 
-  const cell = (i: number) => {
+  const cell = (i: number, compact = false) => {
     const active = cursor === i + 1;
     return (
       <button
+        key={i}
         ref={active ? activeRef : undefined}
         type="button"
         onClick={() => onSelect(i + 1)}
-        className={`flex items-center gap-1 rounded px-2 py-0.5 text-left ${active ? 'bg-emerald-700 text-white' : 'hover:bg-neutral-700'}`}
+        className={`flex items-center gap-1 rounded text-left ${compact ? 'px-1 leading-6' : 'px-2 py-0.5'} ${active ? 'bg-emerald-700 text-white' : 'hover:bg-neutral-700'}`}
       >
         {sans[i]}
         {annotate?.(i)}
       </button>
     );
   };
+
+  if (inline) {
+    if (sans.length === 0) return <p className="px-3 py-2 text-sm text-neutral-500">{t('moves.empty')}</p>;
+    return (
+      <div data-scroll className={`relative overflow-y-auto px-2 py-1.5 font-mono text-sm leading-7 ${className}`}>
+        {rows.map((r) => (
+          <span key={r.number} className="mr-1 inline-flex items-center whitespace-nowrap">
+            <span className="mr-0.5 text-xs text-neutral-500">
+              {r.number}.{r.white === null ? '..' : ''}
+            </span>
+            {r.white !== null && cell(r.white, true)}
+            {r.black !== null && cell(r.black, true)}
+          </span>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <section className="flex min-h-0 flex-col rounded-lg bg-neutral-800">

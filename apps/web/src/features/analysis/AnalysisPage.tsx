@@ -15,8 +15,7 @@ import { EngineSettings } from './EngineSettings';
 import { EvalBar } from './EvalBar';
 import { currentFen, useGame } from './gameStore';
 import { GameMetaBar } from './GameMetaBar';
-import { LoadPosition } from './LoadPosition';
-import { OnlineGames } from './OnlineGames';
+import { LoadGame } from './LoadGame';
 import { Explorer } from './Explorer';
 import { MoveList } from './MoveList';
 import { NavButtons } from '../board/NavButtons';
@@ -172,28 +171,39 @@ export function AnalysisPage() {
 
       <aside className="flex min-w-0 flex-col gap-3">
         <EngineLines fen={fen} gameOverText={position.gameOver} onPlay={play} />
-        <GameMetaBar />
-        <OpeningName opening={openings?.openingAt[game.cursor] ?? null} inBook={openings?.book[game.cursor]} atStart={game.cursor === 0} />
-        <MoveList
-          sans={game.plies.map((p) => p.san)}
-          cursor={game.cursor}
-          startFen={game.startFen}
-          onSelect={game.goTo}
-          annotate={(i) => (openings?.book[i + 1] ? <span className="text-xs text-amber-600">≡</span> : null)}
-        />
+        <section className="rounded-lg bg-neutral-800">
+          <div className="flex items-center gap-2 border-b border-neutral-700 px-3 py-1">
+            <OpeningName
+              opening={openings?.openingAt[game.cursor] ?? null}
+              inBook={openings?.book[game.cursor]}
+              atStart={game.cursor === 0}
+              bare
+            />
+            {game.plies.length >= 2 && (
+              <button
+                type="button"
+                onClick={reviewBoardGame}
+                title={t('review.reviewThisGame')}
+                className="shrink-0 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold hover:bg-emerald-600"
+              >
+                ★ {t('review.reviewShort')}
+              </button>
+            )}
+          </div>
+          <GameMetaBar bare />
+          <MoveList
+            inline
+            sans={game.plies.map((p) => p.san)}
+            cursor={game.cursor}
+            startFen={game.startFen}
+            onSelect={game.goTo}
+            className="max-h-36"
+            annotate={(i) => (openings?.book[i + 1] ? <span className="text-xs text-amber-600">≡</span> : null)}
+          />
+        </section>
         <Explorer fen={fen} onPlay={play} />
-        {game.plies.length >= 2 && (
-          <button
-            type="button"
-            onClick={reviewBoardGame}
-            className="rounded-lg bg-emerald-700 py-2 text-sm font-semibold hover:bg-emerald-600"
-          >
-            ★ {t('review.reviewThisGame')}
-          </button>
-        )}
-        <OnlineGames />
+        <LoadGame fen={fen} />
         <EngineSettings />
-        <LoadPosition fen={fen} />
       </aside>
     </div>
   );

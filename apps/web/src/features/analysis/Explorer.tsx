@@ -8,6 +8,8 @@ import { useSettings } from '../../lib/settings';
 const SPEEDS = ['bullet', 'blitz', 'rapid', 'classical', 'correspondence'];
 const RATINGS = EXPLORER_RATINGS.filter((r) => r >= 1000);
 
+/** Moves shown before "show all". */
+const TOP_MOVES = 8;
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 
 function ResultBar({ white, draws, black }: { white: number; draws: number; black: number }) {
@@ -40,6 +42,7 @@ export function Explorer({ fen, onPlay }: { fen: string; onPlay: (uci: string) =
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const filters = { speeds: s.explorerSpeeds, ratings: s.explorerRatings };
   const filterKey = `${s.explorerDb}|${filters.speeds.join()}|${filters.ratings.join()}`;
 
@@ -136,7 +139,7 @@ export function Explorer({ fen, onPlay }: { fen: string; onPlay: (uci: string) =
               </tr>
             </thead>
             <tbody>
-              {result.moves.map((m) => {
+              {result.moves.slice(0, showAll ? undefined : TOP_MOVES).map((m) => {
                 const games = totalGames(m);
                 const score = engineScores.get(m.uci);
                 return (
@@ -154,6 +157,15 @@ export function Explorer({ fen, onPlay }: { fen: string; onPlay: (uci: string) =
                   </tr>
                 );
               })}
+              {result.moves.length > TOP_MOVES && (
+                <tr>
+                  <td colSpan={5} className="py-0.5 text-center">
+                    <button type="button" className="text-neutral-400 hover:text-white" onClick={() => setShowAll((v) => !v)}>
+                      {showAll ? t('explorer.showLess') : t('explorer.showAll', { count: result.moves.length })}
+                    </button>
+                  </td>
+                </tr>
+              )}
               <tr className="border-t border-neutral-700 text-neutral-400">
                 <td className="py-1">Σ</td>
                 <td className="text-right">{compact.format(total)}</td>
