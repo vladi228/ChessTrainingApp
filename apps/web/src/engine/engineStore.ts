@@ -156,12 +156,11 @@ export function preloadEngine(flavor: EngineFlavor): void {
  * depth alone can take many seconds in some endgame positions; the time limit keeps a whole
  * review predictable, while most positions still reach the full depth.
  */
-export const REVIEW_PRESETS = {
-  fast: { depth: 14, movetime: 150 },
-  standard: { depth: 18, movetime: 400 },
-  deep: { depth: 22, movetime: 1200 },
-} as const;
-export type ReviewPreset = keyof typeof REVIEW_PRESETS;
+/** Depths the review can search every position to. */
+export const REVIEW_DEPTHS = [12, 14, 16, 18, 20, 22, 24] as const;
+export const DEFAULT_REVIEW_DEPTH = 18;
+/** Only a guard against a position that never finishes: normal searches end at their depth long before. */
+const SAFETY_MOVETIME = 20_000;
 
 /** Second look at positions around a big drop (expected-points loss of the mover, 0–100). */
 const RECHECK_LOSS = 8;
@@ -170,7 +169,12 @@ const REFUTED_LOSS = 8;
 const MAX_RECHECKS = 30;
 
 /** Opening-book positions: the move is known, the evaluation is only for the graph. */
-const BOOK_LIMIT = { depth: 12, movetime: 100 };
+const BOOK_LIMIT: SearchLimits = { depth: 12, movetime: 100 };
+
+interface SearchLimits {
+  depth: number;
+  movetime?: number;
+}
 
 /**
  * How many engines review a game side by side. Short searches gain little from more threads
@@ -247,21 +251,25 @@ async function runParallel(engines: Engine[], indexes: number[], work: (e: Engin
  */
 export async function analyzeGame(
   fens: string[],
-  preset: ReviewPreset,
+  /** Every position is searched to this depth. */
+  depth: number,
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
   book: boolean[] = [],
   moves: string[] = [],
 ): Promise<{ evals: PositionEval[]; engine: string; depth: number }> {
   requestId++; // cancels any live analysis still waiting for the engine
-  const limits = REVIEW_PRESETS[preset] ?? REVIEW_PRESETS.standard;
-  const deep = { depth: limits.depth + 4, movetime: limits.movetime * 4 };
+  // "go depth 0" never finishes: never send a nonsense depth (e.g. from a broken saved setting).
+  if (!Number.isInteger(depth) || depth < 1 || depth > 40) depth = DEFAULT_REVIEW_DEPTH;
+  const limits: SearchLimits = { depth, movetime: SAFETY_MOVETIME };
+  const deep: SearchLimits = { depth: depth + 2, movetime: SAFETY_MOVETIME };
   const settings = useSettings.getState();
   const main = await getEngine(settings.flavor);
   const historyOf = (i: number) => (moves.length === fens.length - 1 ? { startFen: fens[0]!, moves: moves.slice(0, i) } : undefined);
 
   const evals: (PositionEval | undefined)[] = new Array(fens.length);
-  const depths: number[] = [];
+  const depths: number[] = []; // reached by our engines
+  const cloudDepths: number[] = [];
   let done = 0;
   let total = fens.length;
   const tick = () => onProgress(++done, total);
@@ -277,7 +285,7 @@ export async function analyzeGame(
     const cloud = await cloudEval(fen, signal);
     if (!cloud || cloud.depth < limits.depth) break;
     evals[cloudCount++] = cloud.eval;
-    depths.push(cloud.depth);
+    cloudDepths.push(cloud.depth);
     tick();
   }
 
@@ -309,9 +317,9 @@ export async function analyzeGame(
       aborted();
       // The position after a book move is still worth a real search if it's the last book position.
       const quick = book[i] === true && book[i + 1] === true;
-      const { depth, ...result } = await evaluatePosition(e, fens[i]!, quick ? BOOK_LIMIT : limits, signal, undefined, historyOf(i));
+      const { depth: reached, ...result } = await evaluatePosition(e, fens[i]!, quick ? BOOK_LIMIT : limits, signal, undefined, historyOf(i));
       evals[i] = result;
-      if (depth && !quick) depths.push(depth);
+      if (reached && !quick) depths.push(reached);
       tick();
     });
     const ev = evals as PositionEval[];
@@ -333,9 +341,9 @@ export async function analyzeGame(
     total += recheck.size;
     await runParallel(engines, [...recheck].sort((a, b) => a - b), async (e, i) => {
       aborted();
-      const { depth, ...result } = await evaluatePosition(e, fens[i]!, deep, signal, undefined, historyOf(i));
+      const { depth: reached, ...result } = await evaluatePosition(e, fens[i]!, deep, signal, undefined, historyOf(i));
       ev[i] = result;
-      if (depth) depths.push(depth);
+      if (reached) depths.push(reached);
       tick();
     });
 
@@ -360,11 +368,11 @@ export async function analyzeGame(
         pov(alt.score) > pov(played) ? { score: alt.score, best: alt.best, second: played } : { score: played, best: moves[i]!, second: alt.score };
     }
 
-    // Typical depth reached (the time limit stops some searches before the preset's maximum).
-    depths.sort((a, b) => a - b);
+    // Typical depth: of our own searches, or of the cloud's when it had every position.
+    const reported = (depths.length ? depths : cloudDepths).sort((a, b) => a - b);
     const engines_ = helpers.length ? ` ×${engines.length}` : '';
     const cloud = cloudCount ? ` + Lichess cloud (${cloudCount})` : '';
-    return { evals: ev, engine: `${main.name} · ${main.flavor}${engines_}${cloud}`, depth: depths[depths.length >> 1] ?? limits.depth };
+    return { evals: ev, engine: `${main.name} · ${main.flavor}${engines_}${cloud}`, depth: reported[reported.length >> 1] ?? depth };
   } finally {
     for (const h of helpers) h.terminate();
   }
@@ -373,7 +381,7 @@ export async function analyzeGame(
 function evaluatePosition(
   e: Engine,
   fen: string,
-  limits: { depth: number; movetime: number },
+  limits: SearchLimits,
   signal: AbortSignal,
   searchmoves?: string[],
   history?: { startFen: string; moves: string[] },

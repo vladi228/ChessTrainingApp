@@ -196,7 +196,7 @@
     "reanalyze": "Analyze again",
     "progress": "Analyzing position {{done}} of {{total}}…",
     "cancel": "Cancel",
-    "analyzedWith": "Analyzed at depth ~{{depth}} ({{engine}}) on {{date}}.",
+    "analyzedWith": "Analyzed at depth {{depth}} ({{engine}}) on {{date}}.",
     "back": "My games",
     "openInAnalysis": "Open in analysis board",
     "bestWas": "Best was {{move}}",
@@ -244,16 +244,11 @@
       "draw": "Draw",
       "none": "Game review"
     },
-    "speed": "Speed",
     "left": "~{{seconds}} s left",
-    "presets": {
-      "fast": "Fast (up to {{seconds}} s)",
-      "standard": "Standard (up to {{seconds}} s)",
-      "deep": "Deep (up to {{seconds}} s)"
-    },
     "startHint": "Step through the moves with ← → or the buttons under the board.",
     "analyzeHint": "Analyze the game to see how good every move was.",
-    "reviewShort": "Review"
+    "reviewShort": "Review",
+    "depth": "Depth"
   },
   "online": {
     "title": "Load a game from Chess.com or Lichess",

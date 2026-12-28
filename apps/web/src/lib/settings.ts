@@ -13,8 +13,8 @@ export interface Settings {
   depth: number;
   analysisOn: boolean;
   showArrows: boolean;
-  /** Speed/quality of game reviews (see REVIEW_PRESETS). */
-  reviewPreset: 'fast' | 'standard' | 'deep';
+  /** Depth every position of a game review is searched to. */
+  reviewDepth: number;
   /** Last search in "Load a game" on the analysis board. */
   onlineSource: 'chesscom' | 'lichess';
   onlineUsername: string;
@@ -38,7 +38,7 @@ export const useSettings = create<SettingsStore>()(
       depth: 30,
       analysisOn: true,
       showArrows: true,
-      reviewPreset: 'standard',
+      reviewDepth: 18,
       onlineSource: 'chesscom',
       onlineUsername: '',
       explorerDb: 'masters',

@@ -18,7 +18,7 @@ import { Link, useNavigate } from 'react-router';
 import { ClassIcon } from '../../components/ClassIcon';
 import { OpeningName } from '../../components/OpeningName';
 import { Alert, Button } from '../../components/ui';
-import { analyzeGame, REVIEW_PRESETS, type ReviewPreset, reviewParallelism, useEngineState } from '../../engine/engineStore';
+import { analyzeGame, DEFAULT_REVIEW_DEPTH, REVIEW_DEPTHS, useEngineState } from '../../engine/engineStore';
 import { errorCode } from '../../lib/api';
 import { parseUci, pvToSan } from '../../lib/chess';
 import { CLASS_STYLE } from '../../lib/classification';
@@ -33,7 +33,6 @@ import { NavButtons } from '../board/NavButtons';
 import { MoveBadge } from './MoveBadge';
 import { EvalGraph } from './EvalGraph';
 
-const PRESETS = Object.keys(REVIEW_PRESETS) as ReviewPreset[];
 const NO_DESTS = new Map<Key, Key[]>();
 
 /** What the review page shows about a game, wherever it comes from. */
@@ -98,7 +97,8 @@ function PlayerBar({ player, side, you, clock }: { player: GamePlayer; side: Sid
 export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }: Props) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const reviewPreset = useSettings((s) => s.reviewPreset);
+  const savedDepth = useSettings((s) => s.reviewDepth);
+  const reviewDepth = (REVIEW_DEPTHS as readonly number[]).includes(savedDepth) ? savedDepth : DEFAULT_REVIEW_DEPTH;
   const updateSettings = useSettings((s) => s.update);
   const engine = useEngineState();
 
@@ -172,12 +172,11 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
     abortRef.current = controller;
     setError(null);
     setProgress({ done: 0, total: fens.length, startedAt: 0 });
-    const preset = REVIEW_PRESETS[reviewPreset] ? reviewPreset : 'standard';
     let startedAt = 0;
     try {
       const { evals, engine: engineName, depth } = await analyzeGame(
         fens,
-        preset,
+        reviewDepth,
         (done, total) => {
           startedAt ||= performance.now(); // after the first position (the engine may have been loading)
           setProgress({ done, total, startedAt });
@@ -379,15 +378,15 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
           ) : (
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1 text-xs text-neutral-400">
-                {t('review.speed')}
+                {t('review.depth')}
                 <select
-                  value={reviewPreset}
-                  onChange={(e) => PRESETS.includes(e.target.value as ReviewPreset) && updateSettings({ reviewPreset: e.target.value as ReviewPreset })}
+                  value={reviewDepth}
+                  onChange={(e) => updateSettings({ reviewDepth: Number(e.target.value) })}
                   className="rounded bg-neutral-700 px-1 py-1 text-neutral-100"
                 >
-                  {PRESETS.map((p) => (
-                    <option key={p} value={p}>
-                      {t(`review.presets.${p}`, { seconds: Math.ceil((fens.length * REVIEW_PRESETS[p].movetime) / 1000 / reviewParallelism()) })}
+                  {REVIEW_DEPTHS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
                     </option>
                   ))}
                 </select>
