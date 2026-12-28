@@ -19,13 +19,13 @@ import { LoadPosition } from './LoadPosition';
 import { OnlineGames } from './OnlineGames';
 import { Explorer } from './Explorer';
 import { MoveList } from './MoveList';
+import { NavButtons } from '../board/NavButtons';
 import { OpeningName } from '../../components/OpeningName';
 import { useOpeningBook } from '../../lib/openings';
 import { saveReviewSubject, subjectFromBoard } from '../../lib/boardReview';
 import { useNavigate } from 'react-router';
 
 const NO_LINES: EngineLine[] = [];
-const iconBtn = 'flex-1 rounded bg-neutral-700 py-2 text-lg leading-none hover:bg-neutral-600 disabled:opacity-40';
 
 export function AnalysisPage() {
   const { t } = useTranslation();
@@ -132,30 +132,42 @@ export function AnalysisPage() {
 
   return (
     <div className="mx-auto grid w-fit items-start gap-4 p-4 lg:grid-cols-[auto_24rem]">
-      <div className="flex gap-2">
-        <EvalBar score={score} winner={winner} orientation={game.orientation} />
-        <div className="board-size relative">
-          <Board
-            fen={fen}
-            orientation={game.orientation}
-            turnColor={position.turn}
-            dests={position.dests}
-            lastMove={lastMove}
-            check={position.check}
-            shapes={shapes}
-            onMove={onMove}
-          />
-          {promotion && (
-            <PromotionPicker
-              color={position.turn}
-              onCancel={() => setPromotion(null)}
-              onPick={(role) => {
-                play(promotion.from + promotion.to + role);
-                setPromotion(null);
-              }}
+      <div className="flex flex-col gap-2">
+        <div className="flex gap-2">
+          <EvalBar score={score} winner={winner} orientation={game.orientation} />
+          <div className="board-size relative">
+            <Board
+              fen={fen}
+              orientation={game.orientation}
+              turnColor={position.turn}
+              dests={position.dests}
+              lastMove={lastMove}
+              check={position.check}
+              shapes={shapes}
+              onMove={onMove}
             />
-          )}
+            {promotion && (
+              <PromotionPicker
+                color={position.turn}
+                onCancel={() => setPromotion(null)}
+                onPick={(role) => {
+                  play(promotion.from + promotion.to + role);
+                  setPromotion(null);
+                }}
+              />
+            )}
+          </div>
         </div>
+        <NavButtons
+          atStart={game.cursor === 0}
+          atEnd={game.cursor === game.plies.length}
+          onFirst={game.first}
+          onBack={game.back}
+          onForward={game.forward}
+          onLast={game.last}
+          onFlip={game.flip}
+          onReset={game.reset}
+        />
       </div>
 
       <aside className="flex min-w-0 flex-col gap-3">
@@ -169,38 +181,6 @@ export function AnalysisPage() {
           onSelect={game.goTo}
           annotate={(i) => (openings?.book[i + 1] ? <span className="text-xs text-amber-600">≡</span> : null)}
         />
-        <div className="flex gap-1">
-          <button type="button" className={iconBtn} title={t('board.first')} onClick={game.first} disabled={game.cursor === 0}>
-            ⏮
-          </button>
-          <button type="button" className={iconBtn} title={t('board.back')} onClick={game.back} disabled={game.cursor === 0}>
-            ◀
-          </button>
-          <button
-            type="button"
-            className={iconBtn}
-            title={t('board.forward')}
-            onClick={game.forward}
-            disabled={game.cursor === game.plies.length}
-          >
-            ▶
-          </button>
-          <button
-            type="button"
-            className={iconBtn}
-            title={t('board.last')}
-            onClick={game.last}
-            disabled={game.cursor === game.plies.length}
-          >
-            ⏭
-          </button>
-          <button type="button" className={iconBtn} title={t('board.flip')} onClick={game.flip}>
-            ⇅
-          </button>
-          <button type="button" className={iconBtn} title={t('board.reset')} onClick={game.reset}>
-            ↺
-          </button>
-        </div>
         <Explorer fen={fen} onPlay={play} />
         {game.plies.length >= 2 && (
           <button

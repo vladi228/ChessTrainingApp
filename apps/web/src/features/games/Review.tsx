@@ -28,10 +28,11 @@ import { EvalBar } from '../analysis/EvalBar';
 import { useGame } from '../analysis/gameStore';
 import { MoveList } from '../analysis/MoveList';
 import { Board } from '../board/Board';
+import { NavButtons } from '../board/NavButtons';
+import { MoveBadge } from './MoveBadge';
 import { EvalGraph } from './EvalGraph';
 
 const PRESETS = Object.keys(REVIEW_PRESETS) as ReviewPreset[];
-const iconBtn = 'flex-1 rounded bg-neutral-700 py-2 text-lg leading-none hover:bg-neutral-600 disabled:opacity-40';
 const NO_DESTS = new Map<Key, Key[]>();
 
 /** What the review page shows about a game, wherever it comes from. */
@@ -219,25 +220,41 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
 
   return (
     <div className="mx-auto grid w-fit items-start gap-4 p-4 lg:grid-cols-[auto_24rem]">
-      <div className="flex gap-2">
-        <EvalBar score={winner ? null : score} winner={winner} orientation={orientation} />
-        <div>
-          <PlayerBar player={subject[top]} side={top} you={subject.you === top} clock={clockOf(top)} />
-          <div className="board-size review relative">
-            <Board
-              fen={fen}
-              orientation={orientation}
-              turnColor={position.turn}
-              dests={NO_DESTS}
-              lastMove={lastMove}
-              check={position.check}
-              shapes={shapes}
-              viewOnly
-              onMove={() => {}}
-            />
+      <div className="flex flex-col gap-2">
+        <div className="flex gap-2">
+          <EvalBar score={winner ? null : score} winner={winner} orientation={orientation} />
+          <div>
+            <PlayerBar player={subject[top]} side={top} you={subject.you === top} clock={clockOf(top)} />
+            <div
+              className="board-size review relative"
+              data-move-tint={current ? '' : undefined}
+              style={current ? ({ '--move-tint': `${CLASS_STYLE[current.classification].badge}80` } as React.CSSProperties) : undefined}
+            >
+              <Board
+                fen={fen}
+                orientation={orientation}
+                turnColor={position.turn}
+                dests={NO_DESTS}
+                lastMove={lastMove}
+                check={position.check}
+                shapes={shapes}
+                viewOnly
+                onMove={() => {}}
+              />
+              {current && ply && <MoveBadge square={ply.uci.slice(2, 4)} classification={current.classification} orientation={orientation} />}
+            </div>
+            <PlayerBar player={subject[bottom]} side={bottom} you={subject.you === bottom} clock={clockOf(bottom)} />
           </div>
-          <PlayerBar player={subject[bottom]} side={bottom} you={subject.you === bottom} clock={clockOf(bottom)} />
         </div>
+        <NavButtons
+          atStart={cursor === 0}
+          atEnd={cursor === plyCount}
+          onFirst={() => goTo(0)}
+          onBack={() => goTo(cursor - 1)}
+          onForward={() => goTo(cursor + 1)}
+          onLast={() => goTo(plyCount)}
+          onFlip={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}
+        />
       </div>
 
       <aside className="flex min-w-0 flex-col gap-3">
@@ -252,6 +269,35 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
             </a>)}
           </div>
           {subject.reason && <div className="text-xs text-neutral-500">{subject.reason}</div>}
+        </section>
+
+        {/* Fixed height, always shown: stepping through moves never shifts the panel. */}
+        <section className="flex h-[4.25rem] flex-col justify-center rounded-lg bg-neutral-800 px-3 text-sm">
+          {current ? (
+            <>
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                  style={{ backgroundColor: CLASS_STYLE[current.classification].badge }}
+                >
+                  {CLASS_STYLE[current.classification].symbol}
+                </span>
+                <span className={`truncate font-semibold ${CLASS_STYLE[current.classification].text}`}>
+                  {t(`review.moveIs.${current.classification}`, { move: current.san })}
+                </span>
+                <span className="ml-auto shrink-0 font-mono text-xs text-neutral-400">{winner ? '#' : formatScore(current.evalAfter)}</span>
+              </div>
+              <div className="mt-0.5 h-4 truncate pl-8 text-xs text-neutral-400">
+                {current.bestBefore && current.bestBefore !== current.uci && current.classification !== 'book'
+                  ? t('review.bestWas', { move: pvToSan(fens[cursor - 1]!, [current.bestBefore], 1)[0] ?? current.bestBefore })
+                  : ''}
+              </div>
+            </>
+          ) : (
+            <span className="text-neutral-500">
+              {analysis ? t('review.startHint') : t('review.analyzeHint')}
+            </span>
+          )}
         </section>
 
         <OpeningName opening={openings?.openingAt[cursor] ?? null} inBook={openings?.book[cursor]} atStart={cursor === 0} />
@@ -295,21 +341,6 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
           </section>
         ) : null}
 
-        {current && (
-          <section className="rounded-lg bg-neutral-800 p-3 text-sm">
-            <div className="flex items-center gap-2">
-              <ClassBadge c={current.classification} />
-              <span>{t(`review.moveIs.${current.classification}`, { move: current.san })}</span>
-              <span className="ml-auto font-mono text-xs text-neutral-400">{winner ? '#' : formatScore(current.evalAfter)}</span>
-            </div>
-            {current.bestBefore && current.bestBefore !== current.uci && current.classification !== 'book' && (
-              <div className="mt-1 text-xs text-neutral-400">
-                {t('review.bestWas', { move: pvToSan(fens[cursor - 1]!, [current.bestBefore], 1)[0] ?? current.bestBefore })}
-              </div>
-            )}
-          </section>
-        )}
-
         <MoveList
           sans={replay.plies.map((p) => p.san)}
           cursor={cursor}
@@ -322,13 +353,6 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
           }}
         />
 
-        <div className="flex gap-1">
-          <button type="button" className={iconBtn} title={t('board.first')} onClick={() => goTo(0)} disabled={cursor === 0}>⏮</button>
-          <button type="button" className={iconBtn} title={t('board.back')} onClick={() => goTo(cursor - 1)} disabled={cursor === 0}>◀</button>
-          <button type="button" className={iconBtn} title={t('board.forward')} onClick={() => goTo(cursor + 1)} disabled={cursor === plyCount}>▶</button>
-          <button type="button" className={iconBtn} title={t('board.last')} onClick={() => goTo(plyCount)} disabled={cursor === plyCount}>⏭</button>
-          <button type="button" className={iconBtn} title={t('board.flip')} onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}>⇅</button>
-        </div>
 
         <section className="grid gap-2 rounded-lg bg-neutral-800 p-3 text-sm">
           {analysis && (

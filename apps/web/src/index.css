@@ -9,22 +9,38 @@
   font-weight: 600;
 }
 
-/* Square board that fits the viewport next to the sidebar */
+/* Square board that fits the viewport next to the sidebar, with the navigation buttons below it. */
 .board-size {
   aspect-ratio: 1;
-  width: min(calc(100vw - 4rem), calc(100vh - 7rem));
+  width: min(calc(100vw - 4rem), calc(100vh - 11rem));
+  container-type: inline-size; /* badges on the board are sized in cqw */
 }
 @media (min-width: 64rem) {
   .board-size {
-    width: min(calc(100vw - 32rem), calc(100vh - 7rem));
+    width: min(calc(100vw - 32rem), calc(100vh - 11rem));
   }
 }
-/* Review board has a player bar above and below. */
+/* Review board also has a player bar above and below. */
 .board-size.review {
-  width: min(calc(100vw - 4rem), calc(100vh - 11rem));
+  width: min(calc(100vw - 4rem), calc(100vh - 15rem));
 }
 @media (min-width: 64rem) {
   .board-size.review {
-    width: min(calc(100vw - 32rem), calc(100vh - 11rem));
+    width: min(calc(100vw - 32rem), calc(100vh - 15rem));
+  }
+}
+
+/* Review: the last move's squares take the colour of its classification. */
+.board-size[data-move-tint] cg-board square.last-move {
+  background-color: var(--move-tint);
+}
+.move-badge {
+  translate: -50% -50%;
+  animation: badge-pop 160ms ease-out;
+}
+@keyframes badge-pop {
+  from {
+    scale: 0.4;
+    opacity: 0;
   }
 }

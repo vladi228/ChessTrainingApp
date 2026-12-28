@@ -248,7 +248,9 @@
       "fast": "Fast (up to {{seconds}} s)",
       "standard": "Standard (up to {{seconds}} s)",
       "deep": "Deep (up to {{seconds}} s)"
-    }
+    },
+    "startHint": "Step through the moves with ← → or the buttons under the board.",
+    "analyzeHint": "Analyze the game to see how good every move was."
   },
   "online": {
     "title": "Load a game from Chess.com or Lichess",

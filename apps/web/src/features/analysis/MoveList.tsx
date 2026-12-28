@@ -17,8 +17,15 @@ export function MoveList({ sans, cursor, startFen, onSelect, annotate, className
   const { t } = useTranslation();
   const activeRef = useRef<HTMLButtonElement>(null);
 
+  // Keep the current move visible by scrolling only the list itself (scrollIntoView would also
+  // scroll the page, which makes the board jump).
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest' });
+    const el = activeRef.current;
+    const box = el?.closest<HTMLElement>('[data-scroll]');
+    if (!el || !box) return;
+    const top = el.offsetTop; // relative to the list (it is the offsetParent)
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + el.offsetHeight - box.clientHeight;
   }, [cursor]);
 
   const [, turn, , , , fullmove] = startFen.split(' ');
@@ -60,7 +67,7 @@ export function MoveList({ sans, cursor, startFen, onSelect, annotate, className
       {sans.length === 0 ? (
         <p className="px-3 py-3 text-sm text-neutral-400">{t('moves.empty')}</p>
       ) : (
-        <ol className={`overflow-y-auto p-1 font-mono text-sm ${className}`}>
+        <ol data-scroll className={`relative overflow-y-auto p-1 font-mono text-sm ${className}`}>
           {rows.map((r) => (
             <li key={r.number} className="grid grid-cols-[3rem_1fr_1fr] items-center">
               <span className="pr-2 text-right text-neutral-500">{r.number}.</span>
