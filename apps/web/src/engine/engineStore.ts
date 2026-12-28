@@ -162,6 +162,8 @@ export async function analyzeGame(
   signal: AbortSignal,
 ): Promise<{ evals: PositionEval[]; engine: string }> {
   requestId++; // cancels any live analysis still waiting for the engine
+  // "go depth 0" never finishes: never send a nonsense depth (e.g. from a broken saved setting).
+  if (!Number.isInteger(depth) || depth < 1) depth = 18;
   const settings = useSettings.getState();
   const e = await getEngine(settings.flavor);
   e.setOptions({ threads: settings.threads, hashMb: settings.hashMb, multiPv: 1 });

@@ -15,6 +15,10 @@ export interface GameMeta {
   black: { name: string; rating: number | null };
   result: string;
   url: string | null;
+  /** The original PGN (keeps clock times for the review). */
+  pgn?: string;
+  /** Number of plies of the original game. */
+  plies?: number;
 }
 
 interface GameStore {
@@ -94,7 +98,8 @@ export const useGame = create<GameStore>()((set, get) => ({
     const history = chess.history({ verbose: true });
     const startFen = history[0]?.before ?? chess.getHeaders()['FEN'] ?? START_FEN;
     const plies = history.map((m) => ({ san: m.san, uci: m.lan, fen: m.after }));
-    set({ startFen, plies, cursor: options.atStart ? 0 : plies.length, meta: options.meta ?? null });
+    const meta = options.meta ? { ...options.meta, pgn: pgn.trim(), plies: plies.length } : null;
+    set({ startFen, plies, cursor: options.atStart ? 0 : plies.length, meta });
     return true;
   },
 }));

@@ -7,6 +7,7 @@ import { AdminPage } from './features/admin/AdminPage';
 import { AnalysisPage } from './features/analysis/AnalysisPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
+import { BoardReviewPage } from './features/games/BoardReviewPage';
 import { GameReviewPage } from './features/games/GameReviewPage';
 import { GamesPage } from './features/games/GamesPage';
 import { useAuth } from './lib/auth';
@@ -23,6 +24,7 @@ export function App() {
         <main>
           <Routes>
             <Route path="/" element={<AnalysisPage />} />
+            <Route path="/review" element={<BoardReviewPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route

@@ -10,6 +10,7 @@ Chess analysis and opening trainer that runs Stockfish 19 (full NNUE, multi-thre
   - **Import**: one button fetches your whole Chess.com history through the public API (no Chess.com account needed). Finished months are stored and never fetched again, so later presses only fetch new games.
   - **Review**: Stockfish evaluates every position in the browser (depth 18 by default, adjustable). The server then classifies each move (book, best, excellent, good, inaccuracy, mistake, blunder) and computes game accuracy with the Lichess formulas.
   - **Openings**: names are shown on the games list, the review page and the analysis board, from the [Lichess opening dataset](packages/shared/data/openings/README.md).
+  - **Any game**: the analysis board loads games of any Chess.com or Lichess player (or a Lichess game link), and "Review this game" reviews whatever is on the board, without an account. These reviews are computed and cached in the browser.
 - Coming next: background analysis on the server, profile insights, opening drills.
 
 ## Development

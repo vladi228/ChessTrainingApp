@@ -227,6 +227,14 @@
       "insufficient": "insufficient material",
       "50move": "50-move rule",
       "timevsinsufficient": "timeout vs insufficient material"
+    },
+    "reviewThisGame": "Review this game",
+    "noBoardGame": "No game to review. Load or play a game on the analysis board first.",
+    "result": {
+      "white": "White won",
+      "black": "Black won",
+      "draw": "Draw",
+      "none": "Game review"
     }
   },
   "online": {

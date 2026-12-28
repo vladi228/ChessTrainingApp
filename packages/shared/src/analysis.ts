@@ -99,3 +99,47 @@ export function reviewGame(evals: PositionEval[], moves: ReviewMoveInput[], whit
 
   return { moves: reviews, accuracy: { white: sideAccuracy(true), black: sideAccuracy(false) }, counts };
 }
+
+/**
+ * A complete review in the API's shape, computed locally (used for games that aren't stored,
+ * e.g. loaded from Lichess). Stored games get the same result from the server.
+ * @param fens start position + position after each ply
+ * @param book "in book" per position (OpeningBook.classify().book)
+ */
+export function buildGameAnalysis(input: {
+  fens: string[];
+  moves: { san: string; uci: string }[];
+  book: boolean[];
+  evals: PositionEval[];
+  depth: number;
+  engine: string;
+  createdAt?: Date;
+}): import('./api').GameAnalysis {
+  const { fens, moves, book, evals } = input;
+  const whiteStarts = fens[0]!.split(' ')[1] !== 'b';
+  const review = reviewGame(
+    evals,
+    moves.map((m, i) => ({ uci: m.uci, book: book[i + 1] ?? false })),
+    whiteStarts,
+  );
+  return {
+    depth: input.depth,
+    engine: input.engine,
+    createdAt: (input.createdAt ?? new Date()).toISOString(),
+    startEval: evals[0]!.score,
+    startBest: evals[0]!.best,
+    accuracy: review.accuracy,
+    moves: moves.map((m, i) => ({
+      ply: i + 1,
+      san: m.san,
+      uci: m.uci,
+      color: (i % 2 === 0) === whiteStarts ? 'white' : 'black',
+      evalAfter: evals[i + 1]!.score,
+      bestBefore: evals[i]!.best,
+      winLoss: review.moves[i]!.winLoss,
+      accuracy: review.moves[i]!.accuracy,
+      classification: review.moves[i]!.classification,
+      isBook: review.moves[i]!.classification === 'book',
+    })),
+  };
+}

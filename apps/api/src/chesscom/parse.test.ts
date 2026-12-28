@@ -3,7 +3,7 @@ import openingData from '@chess/shared/openings-data';
 import { describe, expect, it } from 'vitest';
 import { makeGame } from '../../test/chesscom-fixtures';
 import { isPastMonth } from './importer';
-import { gameFromChesscom, parseClocks } from './parse';
+import { gameFromChesscom } from './parse';
 
 const book = new OpeningBook(openingData);
 const SICILIAN = ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be3'];
@@ -36,16 +36,6 @@ describe('gameFromChesscom', () => {
     expect(gameFromChesscom(makeGame({ sans: ['e4'], rules: 'chess960' }), 'TestPlayer', 'u', book)).toBeNull();
     expect(gameFromChesscom(makeGame({ sans: [] }), 'TestPlayer', 'u', book)).toBeNull();
     expect(gameFromChesscom(makeGame({ sans: ['e4'] }), 'someone_else', 'u', book)).toBeNull();
-  });
-});
-
-describe('parseClocks', () => {
-  it('reads [%clk] comments', () => {
-    expect(parseClocks('1. e4 {[%clk 0:02:59.9]} 1... e5 {[%clk 1:00:00]}', 2)).toEqual([179_900, 3_600_000]);
-  });
-  it('returns null when clocks are missing or incomplete', () => {
-    expect(parseClocks('1. e4 1... e5', 2)).toBeNull();
-    expect(parseClocks('1. e4 {[%clk 0:02:59.9]} 1... e5', 2)).toBeNull();
   });
 });
 

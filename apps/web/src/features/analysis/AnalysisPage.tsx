@@ -20,6 +20,8 @@ import { OnlineGames } from './OnlineGames';
 import { MoveList } from './MoveList';
 import { OpeningName } from '../../components/OpeningName';
 import { useOpeningBook } from '../../lib/openings';
+import { saveReviewSubject, subjectFromBoard } from '../../lib/boardReview';
+import { useNavigate } from 'react-router';
 
 const NO_LINES: EngineLine[] = [];
 const iconBtn = 'flex-1 rounded bg-neutral-700 py-2 text-lg leading-none hover:bg-neutral-600 disabled:opacity-40';
@@ -27,6 +29,13 @@ const iconBtn = 'flex-1 rounded bg-neutral-700 py-2 text-lg leading-none hover:b
 export function AnalysisPage() {
   const { t } = useTranslation();
   const game = useGame();
+  const navigate = useNavigate();
+  const reviewBoardGame = () => {
+    const resultText = (r: string) =>
+      t(r === '1-0' ? 'review.result.white' : r === '0-1' ? 'review.result.black' : r === '1/2-1/2' ? 'review.result.draw' : 'review.result.none');
+    saveReviewSubject(subjectFromBoard({ startFen: game.startFen, plies: game.plies, meta: game.meta, orientation: game.orientation }, resultText));
+    navigate('/review');
+  };
   const settings = useSettings();
   const engine = useEngineState();
   const fen = currentFen(game);
@@ -191,6 +200,15 @@ export function AnalysisPage() {
             ↺
           </button>
         </div>
+        {game.plies.length >= 2 && (
+          <button
+            type="button"
+            onClick={reviewBoardGame}
+            className="rounded-lg bg-emerald-700 py-2 text-sm font-semibold hover:bg-emerald-600"
+          >
+            ★ {t('review.reviewThisGame')}
+          </button>
+        )}
         <OnlineGames />
         <EngineSettings />
         <LoadPosition fen={fen} />

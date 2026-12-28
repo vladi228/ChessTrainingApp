@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classify, type PositionEval, reviewGame } from './analysis';
+import { buildGameAnalysis, classify, type PositionEval, reviewGame } from './analysis';
+import { parseClocks } from './pgn';
 
 const cp = (value: number, best: string | null = 'e2e4'): PositionEval => ({ score: { type: 'cp', value }, best });
 
@@ -55,5 +56,34 @@ describe('reviewGame', () => {
     const evals = [{ score: { type: 'mate' as const, value: 5 }, best: 'd1h5' }, cp(900, 'a7a6')];
     const review = reviewGame(evals, [{ uci: 'd1d2', book: false }]);
     expect(review.moves[0]!.winLoss).toBeLessThan(2);
+  });
+});
+
+describe('buildGameAnalysis', () => {
+  it('produces the API shape with colors, best moves and book flags', () => {
+    const a = buildGameAnalysis({
+      fens: ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'x b', 'x w'],
+      moves: [
+        { san: 'e4', uci: 'e2e4' },
+        { san: 'f6', uci: 'f7f6' },
+      ],
+      book: [false, true, false],
+      evals: [cp(20, 'e2e4'), cp(25, 'e7e5'), cp(120, 'd2d4')],
+      depth: 12,
+      engine: 'test',
+    });
+    expect(a.moves.map((m) => [m.color, m.classification, m.bestBefore])).toEqual([
+      ['white', 'book', 'e2e4'],
+      ['black', 'inaccuracy', 'e7e5'],
+    ]);
+    expect(a.startBest).toBe('e2e4');
+    expect(a.moves[1]!.evalAfter).toEqual({ type: 'cp', value: 120 });
+  });
+});
+
+describe('parseClocks', () => {
+  it('reads [%clk] comments, or null when incomplete', () => {
+    expect(parseClocks('1. e4 {[%clk 0:02:59.9]} 1... e5 {[%clk 1:00:00]}', 2)).toEqual([179_900, 3_600_000]);
+    expect(parseClocks('1. e4 {[%clk 0:02:59.9]} 1... e5', 2)).toBeNull();
   });
 });
