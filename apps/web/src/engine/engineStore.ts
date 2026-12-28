@@ -1,4 +1,4 @@
-import { type PositionEval, type Score, toWhitePov } from '@chess/shared';
+import { type PositionEval, type Score, toWhitePov, winPercent } from '@chess/shared';
 import { Chess } from 'chess.js';
 import { create } from 'zustand';
 import { type Settings, useSettings } from '../lib/settings';
@@ -163,6 +163,12 @@ export const REVIEW_PRESETS = {
 } as const;
 export type ReviewPreset = keyof typeof REVIEW_PRESETS;
 
+/** Second look at positions around a big drop (expected-points loss of the mover, 0–100). */
+const RECHECK_LOSS = 8;
+/** The engine's best move "loses" this much by the next position's evaluation: search again without it. */
+const REFUTED_LOSS = 8;
+const MAX_RECHECKS = 30;
+
 /** Opening-book positions: the move is known, the evaluation is only for the graph. */
 const BOOK_LIMIT = { depth: 12, movetime: 100 };
 
@@ -178,6 +184,8 @@ export async function analyzeGame(
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
   book: boolean[] = [],
+  /** The moves played (UCI), one per position transition: moves[i] leads from fens[i] to fens[i + 1]. */
+  moves: string[] = [],
 ): Promise<{ evals: PositionEval[]; engine: string; depth: number }> {
   requestId++; // cancels any live analysis still waiting for the engine
   const limits = REVIEW_PRESETS[preset] ?? REVIEW_PRESETS.standard;
@@ -196,6 +204,55 @@ export async function analyzeGame(
     if (depth && !quick) depths.push(depth);
     onProgress(evals.length, fens.length);
   }
+  // Second look: where the evaluation drops sharply between two positions, both are searched again,
+  // deeper (the hash table from the first pass helps). Two quick, separate searches sometimes
+  // disagree (one sees a tactic, the next doesn't); a mistake should only be reported if it's real.
+  const deep = { depth: limits.depth + 4, movetime: limits.movetime * 4 };
+  const recheck = new Set<number>();
+  for (let i = 0; i + 1 < fens.length && recheck.size < MAX_RECHECKS; i++) {
+    if (book[i + 1]) continue;
+    const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
+    const before = winPercent(evals[i]!.score);
+    const after = winPercent(evals[i + 1]!.score);
+    const loss = moverIsWhite ? before - after : after - before;
+    if (loss >= RECHECK_LOSS) {
+      recheck.add(i);
+      recheck.add(i + 1);
+    }
+  }
+  let done = fens.length;
+  for (const i of [...recheck].sort((a, b) => a - b)) {
+    if (signal.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
+    const { depth, ...result } = await evaluatePosition(e, fens[i]!, deep, signal);
+    evals[i] = result;
+    if (depth) depths.push(depth);
+    onProgress(++done, fens.length + recheck.size);
+  }
+
+  // Refuted "best" moves: the engine's choice was played, yet the next position (searched on its
+  // own, one move deeper into that line) is clearly worse for the mover. The quick search missed a
+  // tactic, so search again without that move: if another move is better, the played move was
+  // really a mistake. Done from the end, so a correction also counts for the move before.
+  const refuted: number[] = [];
+  for (let i = fens.length - 2; i >= 0; i--) {
+    if (book[i + 1] || !moves[i] || evals[i]!.best !== moves[i]) continue;
+    const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
+    const pov = (s: Score) => (moverIsWhite ? winPercent(s) : 100 - winPercent(s));
+    if (pov(evals[i]!.score) - pov(evals[i + 1]!.score) < REFUTED_LOSS) continue;
+    const others = new Chess(fens[i]!).moves({ verbose: true }).map((m) => m.lan).filter((m) => m !== moves[i]);
+    if (others.length === 0) continue;
+    if (signal.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
+    refuted.push(i);
+    onProgress(++done, fens.length + recheck.size + refuted.length);
+    const { depth: altDepth, ...alt } = await evaluatePosition(e, fens[i]!, deep, signal, others);
+    if (altDepth) depths.push(altDepth);
+    const played = evals[i + 1]!.score;
+    evals[i] =
+      pov(alt.score) > pov(played)
+        ? { score: alt.score, best: alt.best, second: played }
+        : { score: played, best: moves[i]!, second: alt.score };
+  }
+
   // Typical depth reached (the time limit stops some searches before the preset's maximum).
   depths.sort((a, b) => a - b);
   return { evals, engine: `${e.name} · ${e.flavor}`, depth: depths[depths.length >> 1] ?? limits.depth };
@@ -206,6 +263,7 @@ function evaluatePosition(
   fen: string,
   limits: { depth: number; movetime: number },
   signal: AbortSignal,
+  searchmoves?: string[],
 ): Promise<PositionEval & { depth: number }> {
   // Game over: no engine needed (and Stockfish has no move to report).
   const chess = new Chess(fen);
@@ -226,6 +284,7 @@ function evaluatePosition(
       fen,
       depth: limits.depth,
       movetime: limits.movetime,
+      searchmoves,
       onInfo: (info, sideToMove) => {
         if (info.multipv > 2 || !info.score) return;
         // Prefer exact scores; a bound only replaces an older/shallower result.

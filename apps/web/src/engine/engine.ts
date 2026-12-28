@@ -13,6 +13,8 @@ export interface SearchRequest {
   depth: number;
   /** Also stop after this many milliseconds (whichever limit comes first). */
   movetime?: number;
+  /** Only consider these moves (UCI), e.g. "everything except the move that was played". */
+  searchmoves?: string[];
   onInfo: (info: UciInfo, sideToMove: Color) => void;
   onDone?: (bestMove: string | null) => void;
 }
@@ -145,7 +147,10 @@ export class Engine {
     this.searching = true;
     this.stopping = false;
     this.send(`position fen ${req.fen}`);
-    this.send(req.movetime ? `go depth ${req.depth} movetime ${req.movetime}` : `go depth ${req.depth}`);
+    let go = `go depth ${req.depth}`;
+    if (req.movetime) go += ` movetime ${req.movetime}`;
+    if (req.searchmoves?.length) go += ` searchmoves ${req.searchmoves.join(' ')}`;
+    this.send(go);
   }
 
   private onLine(line: string): void {

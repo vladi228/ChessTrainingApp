@@ -14,11 +14,27 @@ describe('classify', () => {
   it('uses book first, then best, then the loss thresholds', () => {
     expect(classify(30, false, true)).toBe('book');
     expect(classify(3, true, false)).toBe('best');
-    expect(classify(1, false, false)).toBe('excellent');
-    expect(classify(3, false, false)).toBe('good');
-    expect(classify(7, false, false)).toBe('inaccuracy');
+    expect(classify(0.5, false, false)).toBe('best');
+    expect(classify(3, false, false)).toBe('excellent');
+    expect(classify(6, false, false)).toBe('good');
+    expect(classify(10, false, false)).toBe('inaccuracy');
     expect(classify(15, false, false)).toBe('mistake');
     expect(classify(40, false, false)).toBe('blunder');
+  });
+
+  it('has special rules for mate scores', () => {
+    const mate = (value: number) => ({ type: 'mate' as const, value });
+    const c = (value: number) => ({ type: 'cp' as const, value });
+    expect(classify(0, false, false, mate(3), mate(2))).toBe('best'); // one move closer
+    expect(classify(0, false, false, mate(3), mate(5))).toBe('good'); // slower mate
+    expect(classify(100, false, false, mate(3), mate(-2))).toBe('blunder'); // winning mate → getting mated
+    expect(classify(0, false, false, mate(-3), mate(-3), true)).toBe('best'); // longest defence
+    expect(classify(5, false, false, mate(4), c(900))).toBe('excellent'); // let the mate go, still crushing
+    expect(classify(40, false, false, mate(4), c(100))).toBe('mistake');
+    expect(classify(0, false, false, c(300), mate(2))).toBe('best'); // found a mate
+    expect(classify(70, false, false, c(0), mate(-1))).toBe('blunder'); // walked into mate in 1
+    // Black's point of view
+    expect(classify(0, false, false, mate(-3), mate(-2), false)).toBe('best');
   });
 });
 
@@ -58,10 +74,25 @@ describe('reviewGame', () => {
     expect(review.counts.white.best).toBe(0);
   });
 
-  it('does not punish converting a mate into a winning position', () => {
+  it('grades letting a mate go by the advantage that is left', () => {
     const evals = [{ score: { type: 'mate' as const, value: 5 }, best: 'd1h5' }, cp(900, 'a7a6')];
-    const review = reviewGame(evals, [{ uci: 'd1d2', book: false }]);
-    expect(review.moves[0]!.winLoss).toBeLessThan(2);
+    expect(reviewGame(evals, [{ uci: 'd1d2', book: false }]).moves[0]!.classification).toBe('excellent');
+  });
+
+  it('never charges the engine\'s best move (noisy evaluations)', () => {
+    const review = reviewGame([cp(500, 'e2e4'), cp(100, 'e7e5')], [{ uci: 'e2e4', book: false }]);
+    expect(review.moves[0]).toMatchObject({ classification: 'best', winLoss: 0, accuracy: 100 });
+  });
+
+  it('game accuracy is the plain mean of the move accuracies', () => {
+    const review = reviewGame([cp(0, 'e2e4'), cp(0, 'e7e5'), cp(0, 'g1f3'), cp(-200, 'a7a6'), cp(-200, 'b8c6')], [
+      { uci: 'e2e4', book: false },
+      { uci: 'e7e5', book: false },
+      { uci: 'd2d4', book: false },
+      { uci: 'b8c6', book: false },
+    ]);
+    const white = review.moves.filter((_, i) => i % 2 === 0).map((m) => m.accuracy);
+    expect(review.accuracy.white).toBeCloseTo((white[0]! + white[1]!) / 2);
   });
 });
 

@@ -48,25 +48,44 @@ export interface GameReview {
 }
 
 /**
- * Thresholds on the mover's lost winning chances (percentage points), similar to the
- * "expected points" scale Chess.com describes.
+ * Classification from the mover's loss of expected points (percentage points), with special
+ * cases for mate scores. Thresholds and mate rules follow WintrChess.
+ * @param before score before the move, after score after it (both White's point of view)
  */
-export function classify(winLoss: number, isBest: boolean, book: boolean): Classification {
+export function classify(winLoss: number, isBest: boolean, book: boolean, before?: Score, after?: Score, whiteMoved = true): Classification {
   if (book) return 'book';
-  if (isBest || winLoss <= 0.5) return 'best';
-  if (winLoss < 2) return 'excellent';
-  if (winLoss < 5) return 'good';
-  if (winLoss < 10) return 'inaccuracy';
-  if (winLoss < 20) return 'mistake';
+  if (isBest) return 'best';
+  if (before && after) {
+    const pov = (s: Score) => (whiteMoved ? s.value : -s.value);
+    const b = pov(before);
+    const a = pov(after);
+    if (before.type === 'mate' && after.type === 'mate') {
+      if (b > 0 && a < 0) return a < -3 ? 'mistake' : 'blunder'; // a winning mate became a losing one
+      // Moves the mate gets further from the mover's best result. The winning side should get one
+      // move closer (-1); the losing side's best is to keep the mate as far away as it was (0).
+      const mateLoss = a - b;
+      if (mateLoss < 0 || (mateLoss === 0 && a < 0)) return 'best';
+      return mateLoss < 2 ? 'excellent' : mateLoss < 7 ? 'good' : 'inaccuracy';
+    }
+    if (before.type === 'mate' && after.type === 'cp') {
+      if (b < 0) return 'best'; // escaped a mate
+      // Let a forced mate go: graded by how much advantage is left.
+      return a >= 800 ? 'excellent' : a >= 400 ? 'good' : a >= 200 ? 'inaccuracy' : a >= 0 ? 'mistake' : 'blunder';
+    }
+    if (before.type === 'cp' && after.type === 'mate') {
+      if (a > 0) return 'best'; // found a forced mate
+      return a >= -2 ? 'blunder' : a >= -5 ? 'mistake' : 'inaccuracy'; // walked into one
+    }
+  }
+  if (winLoss < 1) return 'best';
+  if (winLoss < 4.5) return 'excellent';
+  if (winLoss < 8) return 'good';
+  if (winLoss < 12) return 'inaccuracy';
+  if (winLoss < 22) return 'mistake';
   return 'blunder';
 }
 
 const emptyCounts = () => Object.fromEntries(CLASSIFICATIONS.map((c) => [c, 0])) as Record<Classification, number>;
-
-function standardDeviation(xs: number[]): number {
-  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
-  return Math.sqrt(xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length);
-}
 
 // Extra labels, in the spirit of Chess.com's (their exact rules aren't public):
 /** Brilliant: a (near) best move that sacrifices at least this much material… */
@@ -92,9 +111,11 @@ export function reviewGame(evals: PositionEval[], moves: ReviewMoveInput[], whit
     const pov = (w: number) => (whiteMoved ? w : 100 - w);
     const before = pov(wins[i]!);
     const after = pov(wins[i + 1]!);
-    const winLoss = Math.max(0, before - after);
     const isBest = move.uci === evals[i]!.best;
-    let classification = classify(winLoss, isBest, move.book);
+    // The engine's own choice loses nothing: when two separate searches disagree a little, the
+    // best move would otherwise look like an error.
+    const winLoss = isBest ? 0 : Math.max(0, before - after);
+    let classification = classify(winLoss, isBest, move.book, evals[i]!.score, evals[i + 1]!.score, whiteMoved);
 
     if (fens && classification !== 'book') {
       const fenBefore = fens[i]!;
@@ -124,29 +145,18 @@ export function reviewGame(evals: PositionEval[], moves: ReviewMoveInput[], whit
         previous &&
         (previous.classification === 'mistake' || previous.classification === 'blunder') && // the opponent just erred…
         winLoss >= Math.max(5, Math.min(10, previous.winLoss / 2)) && // …and this move didn't punish it
-        winLoss < 20
+        winLoss < 22
       ) {
         classification = 'miss';
       }
     }
-    reviews.push({ classification, accuracy: moveAccuracy(before, after), winLoss });
+    reviews.push({ classification, accuracy: moveAccuracy(before, before - winLoss), winLoss });
   });
 
-  // Game accuracy, as Lichess computes it: a volatility-weighted mean of the move accuracies
-  // (moves in sharp positions count more), averaged with their harmonic mean (punishes blunders).
-  const windowSize = Math.max(2, Math.min(8, Math.floor(wins.length / 10)));
-  const windows: number[][] = [];
-  for (let i = 0; i < Math.min(windowSize, wins.length) - 2; i++) windows.push(wins.slice(0, windowSize));
-  for (let i = 0; i + windowSize <= wins.length; i++) windows.push(wins.slice(i, i + windowSize));
-  const weights = windows.map((w) => Math.max(0.5, Math.min(12, standardDeviation(w))));
-
+  // Game accuracy, as WintrChess computes it: the plain mean of the side's move accuracies.
   const sideAccuracy = (white: boolean) => {
-    const items = reviews.map((r, i) => ({ acc: r.accuracy, weight: weights[i] ?? 1, white: isWhite(i) })).filter((x) => x.white === white);
-    if (items.length === 0) return 100;
-    const weightSum = items.reduce((a, x) => a + x.weight, 0);
-    const weighted = items.reduce((a, x) => a + x.acc * x.weight, 0) / weightSum;
-    const harmonic = items.length / items.reduce((a, x) => a + 1 / Math.max(x.acc, 0.0001), 0);
-    return (weighted + harmonic) / 2;
+    const items = reviews.filter((_, i) => isWhite(i) === white);
+    return items.length ? items.reduce((a, r) => a + r.accuracy, 0) / items.length : 100;
   };
 
   const counts = { white: emptyCounts(), black: emptyCounts() };

@@ -183,6 +183,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
         },
         controller.signal,
         openings?.book,
+        replay.plies.map((p) => p.uci),
       );
       setAnalysis(await onAnalyzed(evals, depth, engineName));
     } catch (err) {

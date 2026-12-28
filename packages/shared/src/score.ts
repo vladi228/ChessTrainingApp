@@ -9,23 +9,25 @@ export function toWhitePov(score: Score, sideToMove: Color): Score {
 }
 
 /**
- * Winning chances (0–100) for White, from a White-POV score.
- * Same as Lichess (https://lichess.org/page/accuracy): centipawns are capped at ±1000, and a
- * mate counts as ±1000, so converting a mate into a crushing position isn't punished.
+ * White's expected points (0–100: 100 = certain win) from a White-POV score, as WintrChess
+ * computes them: a logistic curve over centipawns, and a forced mate counts as a sure result.
+ * The eval bar, the graph and the accuracy all use this, so they always agree.
+ * A mate score of 0 (the side to move is mated) isn't produced: the engine store scores a
+ * checkmate as mate ±1.
  */
 export function winPercent(score: Score): number {
-  const cp = score.type === 'mate' ? Math.sign(score.value) * 1000 : Math.max(-1000, Math.min(1000, score.value));
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  if (score.type === 'mate') return score.value > 0 ? 100 : score.value < 0 ? 0 : 50;
+  return 100 / (1 + Math.exp(-0.0035 * score.value));
 }
 
 /**
- * Accuracy (0–100) of a single move, from the mover's win% before and after it.
- * Lichess formula, including its +1 "uncertainty bonus".
+ * Accuracy (0–100) of a single move, from the mover's expected points before and after it
+ * (WintrChess formula, with the loss in points 0–1).
  */
 export function moveAccuracy(winBefore: number, winAfter: number): number {
-  if (winAfter >= winBefore) return 100;
-  const raw = 103.1668100711649 * Math.exp(-0.04354415386753951 * (winBefore - winAfter)) - 3.166924740191411 + 1;
-  return Math.max(0, Math.min(100, raw));
+  const loss = Math.max(0, winBefore - winAfter) / 100;
+  if (loss === 0) return 100; // the formula gives 99.99
+  return Math.max(0, Math.min(100, 103.16 * Math.exp(-4 * loss) - 3.17));
 }
 
 /** "+0.35", "-1.20", "#3", "-#2" — always from White's point of view. */
