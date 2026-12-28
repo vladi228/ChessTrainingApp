@@ -194,7 +194,7 @@
     "reanalyze": "Analyze again",
     "progress": "Analyzing position {{done}} of {{total}}…",
     "cancel": "Cancel",
-    "analyzedWith": "Analyzed at depth {{depth}} ({{engine}}) on {{date}}.",
+    "analyzedWith": "Analyzed at depth ~{{depth}} ({{engine}}) on {{date}}.",
     "back": "My games",
     "openInAnalysis": "Open in analysis board",
     "bestWas": "Best was {{move}}",
@@ -205,7 +205,10 @@
       "good": "Good",
       "inaccuracy": "Inaccuracy",
       "mistake": "Mistake",
-      "blunder": "Blunder"
+      "blunder": "Blunder",
+      "brilliant": "Brilliant",
+      "great": "Great",
+      "miss": "Miss"
     },
     "moveIs": {
       "book": "{{move}} is a book move",
@@ -214,7 +217,10 @@
       "good": "{{move}} is good",
       "inaccuracy": "{{move}} is an inaccuracy",
       "mistake": "{{move}} is a mistake",
-      "blunder": "{{move}} is a blunder"
+      "blunder": "{{move}} is a blunder",
+      "brilliant": "{{move}} is brilliant",
+      "great": "{{move}} is a great move",
+      "miss": "{{move}} misses a chance"
     },
     "reason": {
       "resigned": "by resignation",
@@ -235,6 +241,13 @@
       "black": "Black won",
       "draw": "Draw",
       "none": "Game review"
+    },
+    "speed": "Speed",
+    "left": "~{{seconds}} s left",
+    "presets": {
+      "fast": "Fast (up to {{seconds}} s)",
+      "standard": "Standard (up to {{seconds}} s)",
+      "deep": "Deep (up to {{seconds}} s)"
     }
   },
   "online": {
@@ -257,6 +270,27 @@
       "chesscom_link": "Chess.com game links can't be loaded directly. Search for the player's username instead.",
       "bad_pgn": "This game can't be loaded.",
       "chesscom_blocked": "Chess.com blocked the request from your browser. Log in to load Chess.com games through this server, or use Lichess."
+    }
+  },
+  "explorer": {
+    "title": "Opening explorer",
+    "db": {
+      "masters": "Masters",
+      "lichess": "Lichess players"
+    },
+    "filters": "Filters",
+    "move": "Move",
+    "games": "Games",
+    "engine": "Engine",
+    "engineBest": "Engine's best move",
+    "played": "How often this move is played here",
+    "noGames": "No games reached this position.",
+    "loading": "Loading…",
+    "errors": {
+      "login": "Log in to see the Lichess players database (Masters works without an account).",
+      "not_configured": "The Lichess players database needs a Lichess API token on the server (LICHESS_TOKEN). Masters works without it.",
+      "rate_limited": "Lichess asks to slow down. Try again in a minute.",
+      "unavailable": "The opening explorer is not reachable right now."
     }
   }
 }

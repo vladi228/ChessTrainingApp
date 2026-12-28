@@ -1,4 +1,4 @@
-import type { Score } from '@chess/shared';
+import { CLASSIFICATIONS, type Score } from '@chess/shared';
 import {
   boolean,
   index,
@@ -139,7 +139,7 @@ export const analysisMoves = pgTable(
     winLoss: real('win_loss').notNull(),
     accuracy: real('accuracy').notNull(),
     classification: text('classification', {
-      enum: ['book', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'],
+      enum: CLASSIFICATIONS,
     }).notNull(),
     isBook: boolean('is_book').notNull(),
     clockMs: integer('clock_ms'),

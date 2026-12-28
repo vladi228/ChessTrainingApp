@@ -1,14 +1,29 @@
 // Game review: move classifications and accuracy, computed the same way in the browser
 // and on the server (the server recomputes from the raw evaluations before storing).
+import { Chess } from 'chess.js';
+import { sacrificedMaterial } from './material';
 import { moveAccuracy, type Score, winPercent } from './score';
 
-export const CLASSIFICATIONS = ['book', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'] as const;
+export const CLASSIFICATIONS = [
+  'book',
+  'brilliant',
+  'great',
+  'best',
+  'excellent',
+  'good',
+  'inaccuracy',
+  'mistake',
+  'miss',
+  'blunder',
+] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];
 
 /** Engine result for one position, White's point of view. `best` is null when the game is over. */
 export interface PositionEval {
   score: Score;
   best: string | null;
+  /** Score of the engine's second-best move (MultiPV 2), to spot "only moves". */
+  second?: Score | null;
 }
 
 export interface ReviewMoveInput {
@@ -53,26 +68,68 @@ function standardDeviation(xs: number[]): number {
   return Math.sqrt(xs.reduce((a, x) => a + (x - mean) ** 2, 0) / xs.length);
 }
 
+// Extra labels, in the spirit of Chess.com's (their exact rules aren't public):
+/** Brilliant: a (near) best move that sacrifices at least this much material… */
+const BRILLIANT_MIN_SACRIFICE = 2;
+/** Great: the best move, when the second-best move is worse by at least this many win% points. */
+const GREAT_MIN_GAP = 15;
+
 /**
  * Reviews a game.
  * @param evals one per position: evals[0] = start position, evals[i] = after ply i
  * @param moves one per ply
  * @param whiteStarts false when the game starts with Black to move
+ * @param fens positions (start + after each ply); needed for brilliant / great / miss
  */
-export function reviewGame(evals: PositionEval[], moves: ReviewMoveInput[], whiteStarts = true): GameReview {
+export function reviewGame(evals: PositionEval[], moves: ReviewMoveInput[], whiteStarts = true, fens?: string[]): GameReview {
   if (evals.length !== moves.length + 1) throw new Error('need one evaluation per position');
   const wins = evals.map((e) => winPercent(e.score)); // White's winning chances per position
+  const isWhite = (ply: number) => (ply % 2 === 0) === whiteStarts;
 
-  const reviews: MoveReview[] = moves.map((move, i) => {
-    const whiteMoved = (i % 2 === 0) === whiteStarts;
-    const before = whiteMoved ? wins[i]! : 100 - wins[i]!;
-    const after = whiteMoved ? wins[i + 1]! : 100 - wins[i + 1]!;
+  const reviews: MoveReview[] = [];
+  moves.forEach((move, i) => {
+    const whiteMoved = isWhite(i);
+    const pov = (w: number) => (whiteMoved ? w : 100 - w);
+    const before = pov(wins[i]!);
+    const after = pov(wins[i + 1]!);
     const winLoss = Math.max(0, before - after);
-    return {
-      classification: classify(winLoss, move.uci === evals[i]!.best, move.book),
-      accuracy: moveAccuracy(before, after),
-      winLoss,
-    };
+    const isBest = move.uci === evals[i]!.best;
+    let classification = classify(winLoss, isBest, move.book);
+
+    if (fens && classification !== 'book') {
+      const fenBefore = fens[i]!;
+      const second = evals[i]!.second;
+      const previous = reviews[i - 1];
+      const scoreAfter = evals[i + 1]!.score;
+      const mates = scoreAfter.type === 'mate' && scoreAfter.value !== 0 && scoreAfter.value > 0 === whiteMoved; // forced mate for the mover
+      const delivered = new Chess(fens[i + 1]!).isCheckmate();
+      if (
+        winLoss <= 1.5 &&
+        after >= 50 &&
+        // Sacrifices in a position that's already won are only brilliant when they force mate.
+        (before <= 95 || (mates && !delivered)) &&
+        sacrificedMaterial(fenBefore, move.uci) >= BRILLIANT_MIN_SACRIFICE
+      ) {
+        classification = 'brilliant';
+      } else if (
+        isBest &&
+        !delivered && // a mate in one is just the best move
+        second &&
+        before - pov(winPercent(second)) >= GREAT_MIN_GAP &&
+        !isForcedOrRecapture(fenBefore, move.uci, moves[i - 1]?.uci, fens[i - 1])
+      ) {
+        classification = 'great';
+      } else if (
+        !isBest &&
+        previous &&
+        (previous.classification === 'mistake' || previous.classification === 'blunder') && // the opponent just erred…
+        winLoss >= Math.max(5, Math.min(10, previous.winLoss / 2)) && // …and this move didn't punish it
+        winLoss < 20
+      ) {
+        classification = 'miss';
+      }
+    }
+    reviews.push({ classification, accuracy: moveAccuracy(before, after), winLoss });
   });
 
   // Game accuracy, as Lichess computes it: a volatility-weighted mean of the move accuracies
@@ -84,9 +141,7 @@ export function reviewGame(evals: PositionEval[], moves: ReviewMoveInput[], whit
   const weights = windows.map((w) => Math.max(0.5, Math.min(12, standardDeviation(w))));
 
   const sideAccuracy = (white: boolean) => {
-    const items = reviews
-      .map((r, i) => ({ acc: r.accuracy, weight: weights[i] ?? 1, white: (i % 2 === 0) === whiteStarts }))
-      .filter((x) => x.white === white);
+    const items = reviews.map((r, i) => ({ acc: r.accuracy, weight: weights[i] ?? 1, white: isWhite(i) })).filter((x) => x.white === white);
     if (items.length === 0) return 100;
     const weightSum = items.reduce((a, x) => a + x.weight, 0);
     const weighted = items.reduce((a, x) => a + x.acc * x.weight, 0) / weightSum;
@@ -95,9 +150,23 @@ export function reviewGame(evals: PositionEval[], moves: ReviewMoveInput[], whit
   };
 
   const counts = { white: emptyCounts(), black: emptyCounts() };
-  reviews.forEach((r, i) => counts[(i % 2 === 0) === whiteStarts ? 'white' : 'black'][r.classification]++);
+  reviews.forEach((r, i) => counts[isWhite(i) ? 'white' : 'black'][r.classification]++);
 
   return { moves: reviews, accuracy: { white: sideAccuracy(true), black: sideAccuracy(false) }, counts };
+}
+
+/**
+ * Obvious moves aren't "great": the only legal move, or taking back a piece the opponent just
+ * captured (their last move took something on the square this move captures on).
+ */
+function isForcedOrRecapture(fenBefore: string, uci: string, previousUci: string | undefined, fenPrevious: string | undefined): boolean {
+  const chess = new Chess(fenBefore);
+  if (chess.moves().length <= 1) return true;
+  const square = uci.slice(2, 4);
+  if (!previousUci || !fenPrevious || previousUci.slice(2, 4) !== square) return false;
+  const capturesNow = !!chess.get(square as never);
+  const capturedBefore = !!new Chess(fenPrevious).get(square as never);
+  return capturesNow && capturedBefore;
 }
 
 /**
@@ -121,6 +190,7 @@ export function buildGameAnalysis(input: {
     evals,
     moves.map((m, i) => ({ uci: m.uci, book: book[i + 1] ?? false })),
     whiteStarts,
+    fens,
   );
   return {
     depth: input.depth,

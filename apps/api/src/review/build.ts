@@ -16,6 +16,7 @@ export function buildReview(pgn: string, evals: PositionEval[], book: OpeningBoo
     evals,
     history.map((m, i) => ({ uci: m.lan, book: inBook[i + 1]! })),
     whiteStarts,
+    fens,
   );
   return { history, review, whiteStarts };
 }

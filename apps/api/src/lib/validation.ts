@@ -85,6 +85,7 @@ export const SaveAnalysisBody = z.object({
           .string()
           .regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)
           .nullable(),
+        second: ScoreSchema.nullable().optional(),
       }),
     )
     .min(2)

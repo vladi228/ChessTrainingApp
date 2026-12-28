@@ -1,5 +1,5 @@
 import { type Classification, type Score, winPercent } from '@chess/shared';
-import { CLASS_STYLE } from '../../lib/classification';
+import { CLASS_STYLE, GRAPH_CLASSES } from '../../lib/classification';
 
 interface Props {
   /** One score per position (start + after each ply), White POV. */
@@ -31,7 +31,7 @@ export function EvalGraph({ scores, classifications, cursor, onSelect }: Props) 
       <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="#737373" strokeWidth={1} vectorEffect="non-scaling-stroke" />
       <line x1={x(cursor)} x2={x(cursor)} y1={0} y2={H} stroke="#10b981" strokeWidth={2} vectorEffect="non-scaling-stroke" />
       {classifications.map((c, i) =>
-        c === 'mistake' || c === 'blunder' || c === 'inaccuracy' ? (
+        GRAPH_CLASSES.includes(c) ? (
           <circle key={i} cx={x(i + 1)} cy={y(scores[i + 1]!)} r={c === 'inaccuracy' ? 3 : 4.5} fill={CLASS_STYLE[c].fill} stroke="#171717" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         ) : null,
       )}

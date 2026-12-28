@@ -13,6 +13,7 @@ import { ApiError } from './lib/errors';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { chesscomRoutes } from './routes/chesscom';
+import { explorerRoutes } from './routes/explorer';
 import { gamesRoutes } from './routes/games';
 import { healthRoutes } from './routes/health';
 import { meRoutes } from './routes/me';
@@ -39,9 +40,11 @@ export interface AppOptions {
   pingDb: () => Promise<void>;
   /** Replaces fetch for Chess.com requests (tests). */
   chesscomFetch?: typeof fetch;
+  /** Replaces fetch for Lichess explorer requests (tests). */
+  explorerFetch?: typeof fetch;
 }
 
-export async function buildApp({ config, db, pingDb, chesscomFetch }: AppOptions) {
+export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetch }: AppOptions) {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? false : { level: config.LOG_LEVEL, redact: ['req.headers.cookie'] },
     trustProxy: config.TRUST_PROXY,
@@ -114,6 +117,7 @@ export async function buildApp({ config, db, pingDb, chesscomFetch }: AppOptions
       await api.register(adminRoutes, { prefix: '/admin' });
       await api.register(gamesRoutes, { prefix: '/games', importer, book });
       await api.register(chesscomRoutes, { prefix: '/chesscom', fetchFn: chesscomFetch ?? fetch });
+      await api.register(explorerRoutes, { prefix: '/explorer', token: config.LICHESS_TOKEN, fetchFn: explorerFetch ?? fetch });
     },
     { prefix: '/api' },
   );

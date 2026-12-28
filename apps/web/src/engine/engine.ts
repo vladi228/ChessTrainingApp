@@ -11,6 +11,8 @@ export interface EngineOptions {
 export interface SearchRequest {
   fen: string;
   depth: number;
+  /** Also stop after this many milliseconds (whichever limit comes first). */
+  movetime?: number;
   onInfo: (info: UciInfo, sideToMove: Color) => void;
   onDone?: (bestMove: string | null) => void;
 }
@@ -143,7 +145,7 @@ export class Engine {
     this.searching = true;
     this.stopping = false;
     this.send(`position fen ${req.fen}`);
-    this.send(`go depth ${req.depth}`);
+    this.send(req.movetime ? `go depth ${req.depth} movetime ${req.movetime}` : `go depth ${req.depth}`);
   }
 
   private onLine(line: string): void {

@@ -202,27 +202,33 @@
     "reanalyze": "Анализировать заново",
     "progress": "Анализ позиции {{done}} из {{total}}…",
     "cancel": "Отмена",
-    "analyzedWith": "Анализ на глубине {{depth}} ({{engine}}), {{date}}.",
+    "analyzedWith": "Анализ на глубине ~{{depth}} ({{engine}}), {{date}}.",
     "back": "Мои партии",
     "openInAnalysis": "Открыть на доске анализа",
     "bestWas": "Лучше было {{move}}",
     "class": {
       "book": "Теория",
       "best": "Лучший",
-      "excellent": "Отличный",
+      "excellent": "Очень хороший",
       "good": "Хороший",
       "inaccuracy": "Неточность",
       "mistake": "Ошибка",
-      "blunder": "Зевок"
+      "blunder": "Зевок",
+      "brilliant": "Блестящий",
+      "great": "Отличный",
+      "miss": "Упущение"
     },
     "moveIs": {
       "book": "{{move}} — теоретический ход",
       "best": "{{move}} — лучший ход",
-      "excellent": "{{move}} — отличный ход",
+      "excellent": "{{move}} — очень хороший ход",
       "good": "{{move}} — хороший ход",
       "inaccuracy": "{{move}} — неточность",
       "mistake": "{{move}} — ошибка",
-      "blunder": "{{move}} — зевок"
+      "blunder": "{{move}} — зевок",
+      "brilliant": "{{move}} — блестящий ход",
+      "great": "{{move}} — единственный сильный ход",
+      "miss": "{{move}} упускает шанс"
     },
     "reason": {
       "resigned": "сдача",
@@ -243,6 +249,13 @@
       "black": "Победа чёрных",
       "draw": "Ничья",
       "none": "Разбор партии"
+    },
+    "speed": "Скорость",
+    "left": "осталось ~{{seconds}} с",
+    "presets": {
+      "fast": "Быстро (до {{seconds}} с)",
+      "standard": "Обычно (до {{seconds}} с)",
+      "deep": "Глубоко (до {{seconds}} с)"
     }
   },
   "online": {
@@ -265,6 +278,27 @@
       "chesscom_link": "Ссылки на партии Chess.com нельзя загрузить напрямую. Найдите игрока по нику.",
       "bad_pgn": "Эту партию не удалось загрузить.",
       "chesscom_blocked": "Chess.com заблокировал запрос из браузера. Войдите, чтобы загружать партии Chess.com через этот сервер, или используйте Lichess."
+    }
+  },
+  "explorer": {
+    "title": "Дебютная статистика",
+    "db": {
+      "masters": "Мастера",
+      "lichess": "Игроки Lichess"
+    },
+    "filters": "Фильтры",
+    "move": "Ход",
+    "games": "Партии",
+    "engine": "Движок",
+    "engineBest": "Лучший ход движка",
+    "played": "Как часто здесь играют этот ход",
+    "noGames": "Ни одна партия не дошла до этой позиции.",
+    "loading": "Загрузка…",
+    "errors": {
+      "login": "Войдите, чтобы видеть базу игроков Lichess (база мастеров работает без аккаунта).",
+      "not_configured": "Для базы игроков Lichess нужен токен Lichess API на сервере (LICHESS_TOKEN). База мастеров работает без него.",
+      "rate_limited": "Lichess просит не так часто. Попробуйте через минуту.",
+      "unavailable": "Дебютная статистика сейчас недоступна."
     }
   }
 }

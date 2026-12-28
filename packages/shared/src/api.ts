@@ -52,6 +52,7 @@ export type ApiErrorCode =
   | 'rate_limited'
   | 'bad_origin'
   | 'upstream_unavailable'
+  | 'not_configured'
   | 'internal';
 
 export interface ApiErrorBody {
@@ -136,4 +137,27 @@ export interface GamesPage {
   total: number;
   page: number;
   pageSize: number;
+}
+
+// ---- Opening explorer ---------------------------------------------------------
+
+export const EXPLORER_SPEEDS = ['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical', 'correspondence'] as const;
+export const EXPLORER_RATINGS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500] as const;
+
+export interface ExplorerMove {
+  uci: string;
+  san: string;
+  averageRating?: number;
+  white: number;
+  draws: number;
+  black: number;
+}
+
+/** Response of the Lichess opening explorer (masters or lichess database), fields we use. */
+export interface ExplorerResult {
+  white: number;
+  draws: number;
+  black: number;
+  moves: ExplorerMove[];
+  opening?: { eco: string; name: string } | null;
 }

@@ -128,3 +128,20 @@ describe('Chess.com', () => {
     expect(outcomeFor(games[1]!, 'playera')).toBe('win');
   });
 });
+
+import { moveShare, normalizeCastling } from './explorer';
+
+describe('explorer helpers', () => {
+  it('converts castling to the engine notation', () => {
+    expect(normalizeCastling('O-O', 'e1h1')).toBe('e1g1');
+    expect(normalizeCastling('O-O-O', 'e8a8')).toBe('e8c8');
+    expect(normalizeCastling('O-O+', 'e1h1')).toBe('e1g1');
+    expect(normalizeCastling('Nf3', 'g1f3')).toBe('g1f3');
+  });
+  it('computes how often a move is played', () => {
+    const r = { white: 50, draws: 30, black: 20, moves: [{ uci: 'e2e4', san: 'e4', white: 30, draws: 10, black: 10 }] };
+    expect(moveShare(r, 'e2e4')).toBe(50);
+    expect(moveShare(r, 'a2a3')).toBe(0);
+    expect(moveShare(null, 'e2e4')).toBeNull();
+  });
+});

@@ -152,42 +152,71 @@ export function preloadEngine(flavor: EngineFlavor): void {
 }
 
 /**
- * Evaluates every position of a game, one after another (for game review).
- * Uses one line (MultiPV 1) for speed; the live analysis restores its own settings next time.
+ * Review speed: a maximum depth plus a time limit per position (whichever comes first). A fixed
+ * depth alone can take many seconds in some endgame positions; the time limit keeps a whole
+ * review predictable, while most positions still reach the full depth.
+ */
+export const REVIEW_PRESETS = {
+  fast: { depth: 14, movetime: 100 },
+  standard: { depth: 18, movetime: 300 },
+  deep: { depth: 22, movetime: 1000 },
+} as const;
+export type ReviewPreset = keyof typeof REVIEW_PRESETS;
+
+/** Opening-book positions: the move is known, the evaluation is only for the graph. */
+const BOOK_LIMIT = { depth: 12, movetime: 100 };
+
+/**
+ * Evaluates every position of a game, one after another (for game review), with the two best
+ * lines (MultiPV 2: the gap between them shows "only moves"). The live analysis restores its own
+ * settings next time.
+ * @param book positions that are in the opening book (searched briefly)
  */
 export async function analyzeGame(
   fens: string[],
-  depth: number,
+  preset: ReviewPreset,
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
-): Promise<{ evals: PositionEval[]; engine: string }> {
+  book: boolean[] = [],
+): Promise<{ evals: PositionEval[]; engine: string; depth: number }> {
   requestId++; // cancels any live analysis still waiting for the engine
-  // "go depth 0" never finishes: never send a nonsense depth (e.g. from a broken saved setting).
-  if (!Number.isInteger(depth) || depth < 1) depth = 18;
+  const limits = REVIEW_PRESETS[preset] ?? REVIEW_PRESETS.standard;
   const settings = useSettings.getState();
   const e = await getEngine(settings.flavor);
-  e.setOptions({ threads: settings.threads, hashMb: settings.hashMb, multiPv: 1 });
+  e.setOptions({ threads: settings.threads, hashMb: settings.hashMb, multiPv: 2 });
 
   const evals: PositionEval[] = [];
-  for (const fen of fens) {
+  const depths: number[] = [];
+  for (const [i, fen] of fens.entries()) {
     if (signal.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
-    evals.push(await evaluatePosition(e, fen, depth, signal));
+    // The position after a book move is still worth a real search if it's the last book position.
+    const quick = book[i] === true && book[i + 1] === true;
+    const { depth, ...result } = await evaluatePosition(e, fen, quick ? BOOK_LIMIT : limits, signal);
+    evals.push(result);
+    if (depth && !quick) depths.push(depth);
     onProgress(evals.length, fens.length);
   }
-  return { evals, engine: `${e.name} · ${e.flavor}` };
+  // Typical depth reached (the time limit stops some searches before the preset's maximum).
+  depths.sort((a, b) => a - b);
+  return { evals, engine: `${e.name} · ${e.flavor}`, depth: depths[depths.length >> 1] ?? limits.depth };
 }
 
-function evaluatePosition(e: Engine, fen: string, depth: number, signal: AbortSignal): Promise<PositionEval> {
+function evaluatePosition(
+  e: Engine,
+  fen: string,
+  limits: { depth: number; movetime: number },
+  signal: AbortSignal,
+): Promise<PositionEval & { depth: number }> {
   // Game over: no engine needed (and Stockfish has no move to report).
   const chess = new Chess(fen);
   if (chess.isCheckmate()) {
     // The side to move is mated; a mate score's sign says who wins.
-    return Promise.resolve({ score: { type: 'mate', value: chess.turn() === 'w' ? -1 : 1 }, best: null });
+    return Promise.resolve({ score: { type: 'mate', value: chess.turn() === 'w' ? -1 : 1 }, best: null, second: null, depth: 0 });
   }
-  if (chess.isStalemate()) return Promise.resolve({ score: { type: 'cp', value: 0 }, best: null });
+  if (chess.isStalemate()) return Promise.resolve({ score: { type: 'cp', value: 0 }, best: null, second: null, depth: 0 });
 
   return new Promise((resolve, reject) => {
-    let last: { score: Score; depth: number; exact: boolean } | null = null;
+    const last = new Map<number, { score: Score; depth: number; exact: boolean }>();
     const onAbort = () => {
       e.stop();
       reject(new DOMException('Analysis cancelled', 'AbortError'));
@@ -195,16 +224,19 @@ function evaluatePosition(e: Engine, fen: string, depth: number, signal: AbortSi
     signal.addEventListener('abort', onAbort, { once: true });
     e.analyze({
       fen,
-      depth,
+      depth: limits.depth,
+      movetime: limits.movetime,
       onInfo: (info, sideToMove) => {
-        if (info.multipv !== 1 || !info.score) return;
+        if (info.multipv > 2 || !info.score) return;
         // Prefer exact scores; a bound only replaces an older/shallower result.
-        if (info.bound && last?.exact && last.depth >= info.depth) return;
-        last = { score: toWhitePov(info.score, sideToMove), depth: info.depth, exact: !info.bound };
+        const prev = last.get(info.multipv);
+        if (info.bound && prev?.exact && prev.depth >= info.depth) return;
+        last.set(info.multipv, { score: toWhitePov(info.score, sideToMove), depth: info.depth, exact: !info.bound });
       },
       onDone: (best) => {
         signal.removeEventListener('abort', onAbort);
-        resolve({ score: last?.score ?? { type: 'cp', value: 0 }, best });
+        const main = last.get(1);
+        resolve({ score: main?.score ?? { type: 'cp', value: 0 }, best, second: last.get(2)?.score ?? null, depth: main?.depth ?? 0 });
       },
     });
   });

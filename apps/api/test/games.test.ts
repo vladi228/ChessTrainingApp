@@ -106,7 +106,11 @@ describe('games', () => {
     expect(analysis.accuracy.white).toBeGreaterThan(99); // Nf3 drops 5 cp: tiny loss
 
     // Re-analysing replaces the old review.
-    const again = await req('PUT', `/api/games/${ruy.id}/analysis`, cookie, { depth: 22, engine: 'Stockfish test', evals });
+    // Second-best scores (MultiPV 2) are accepted; a malformed one isn't.
+    const withSecond = evals.map((e) => ({ ...e, second: { type: 'cp', value: e.score.value - 40 } }));
+    expect((await req('PUT', `/api/games/${ruy.id}/analysis`, cookie, { depth: 22, engine: 'x', evals: withSecond.map((e) => ({ ...e, second: { type: 'cp' } })) })).statusCode).toBe(400);
+    const again = await req('PUT', `/api/games/${ruy.id}/analysis`, cookie, { depth: 22, engine: 'Stockfish test', evals: withSecond });
+    expect(again.statusCode).toBe(200);
     expect(again.json().analysis.depth).toBe(22);
     expect((await req('GET', `/api/games?analyzed=yes`, cookie)).json().games[0].accuracy.white).toBeGreaterThan(99);
 

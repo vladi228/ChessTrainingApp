@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { OpeningName } from '../../components/OpeningName';
 import { Alert, Button } from '../../components/ui';
-import { analyzeGame, useEngineState } from '../../engine/engineStore';
+import { analyzeGame, REVIEW_PRESETS, type ReviewPreset, useEngineState } from '../../engine/engineStore';
 import { errorCode } from '../../lib/api';
 import { parseUci, pvToSan } from '../../lib/chess';
 import { CLASS_STYLE } from '../../lib/classification';
@@ -30,7 +30,7 @@ import { MoveList } from '../analysis/MoveList';
 import { Board } from '../board/Board';
 import { EvalGraph } from './EvalGraph';
 
-const DEPTHS = [12, 14, 16, 18, 20, 22, 24, 26];
+const PRESETS = Object.keys(REVIEW_PRESETS) as ReviewPreset[];
 const iconBtn = 'flex-1 rounded bg-neutral-700 py-2 text-lg leading-none hover:bg-neutral-600 disabled:opacity-40';
 const NO_DESTS = new Map<Key, Key[]>();
 
@@ -96,7 +96,7 @@ function PlayerBar({ player, side, you, clock }: { player: GamePlayer; side: Sid
 export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }: Props) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const reviewDepth = useSettings((s) => s.reviewDepth);
+  const reviewPreset = useSettings((s) => s.reviewPreset);
   const updateSettings = useSettings((s) => s.update);
   const engine = useEngineState();
 
@@ -104,7 +104,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
   const [orientation, setOrientation] = useState<Side>(subject.orientation);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; startedAt: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => setAnalysis(initialAnalysis), [initialAnalysis]);
@@ -169,10 +169,21 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
     const controller = new AbortController();
     abortRef.current = controller;
     setError(null);
-    setProgress({ done: 0, total: fens.length });
+    setProgress({ done: 0, total: fens.length, startedAt: 0 });
+    const preset = REVIEW_PRESETS[reviewPreset] ? reviewPreset : 'standard';
+    let startedAt = 0;
     try {
-      const { evals, engine: engineName } = await analyzeGame(fens, reviewDepth, (done, total) => setProgress({ done, total }), controller.signal);
-      setAnalysis(await onAnalyzed(evals, reviewDepth, engineName));
+      const { evals, engine: engineName, depth } = await analyzeGame(
+        fens,
+        preset,
+        (done, total) => {
+          startedAt ||= performance.now(); // after the first position (the engine may have been loading)
+          setProgress({ done, total, startedAt });
+        },
+        controller.signal,
+        openings?.book,
+      );
+      setAnalysis(await onAnalyzed(evals, depth, engineName));
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) setError(t(`errors.${errorCode(err)}`));
     } finally {
@@ -334,6 +345,11 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
                 {engine.status === 'loading'
                   ? t('engine.loading', { percent: Math.round(engine.progress * 100) })
                   : t('review.progress', { done: progress.done, total: progress.total })}
+                {progress.done > 3 && (
+                  <span className="ml-2 text-neutral-500">
+                    {t('review.left', { seconds: Math.max(1, Math.round(((performance.now() - progress.startedAt) / (progress.done - 1)) * (progress.total - progress.done) / 1000)) })}
+                  </span>
+                )}
                 <button type="button" className="ml-auto text-neutral-300 hover:text-white" onClick={() => abortRef.current?.abort()}>
                   {t('review.cancel')}
                 </button>
@@ -342,10 +358,16 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
           ) : (
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1 text-xs text-neutral-400">
-                {t('settings.depth')}
-                <select value={reviewDepth} onChange={(e) => DEPTHS.includes(Number(e.target.value)) && updateSettings({ reviewDepth: Number(e.target.value) })} className="rounded bg-neutral-700 px-1 py-1 text-neutral-100">
-                  {DEPTHS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
+                {t('review.speed')}
+                <select
+                  value={reviewPreset}
+                  onChange={(e) => PRESETS.includes(e.target.value as ReviewPreset) && updateSettings({ reviewPreset: e.target.value as ReviewPreset })}
+                  className="rounded bg-neutral-700 px-1 py-1 text-neutral-100"
+                >
+                  {PRESETS.map((p) => (
+                    <option key={p} value={p}>
+                      {t(`review.presets.${p}`, { seconds: Math.ceil((fens.length * REVIEW_PRESETS[p].movetime) / 1000) })}
+                    </option>
                   ))}
                 </select>
               </label>

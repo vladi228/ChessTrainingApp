@@ -17,6 +17,7 @@ import { currentFen, useGame } from './gameStore';
 import { GameMetaBar } from './GameMetaBar';
 import { LoadPosition } from './LoadPosition';
 import { OnlineGames } from './OnlineGames';
+import { Explorer } from './Explorer';
 import { MoveList } from './MoveList';
 import { OpeningName } from '../../components/OpeningName';
 import { useOpeningBook } from '../../lib/openings';
@@ -200,6 +201,7 @@ export function AnalysisPage() {
             ↺
           </button>
         </div>
+        <Explorer fen={fen} onPlay={play} />
         {game.plies.length >= 2 && (
           <button
             type="button"

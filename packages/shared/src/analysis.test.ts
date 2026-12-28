@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { Chess } from 'chess.js';
 import { buildGameAnalysis, classify, type PositionEval, reviewGame } from './analysis';
 import { parseClocks } from './pgn';
 
 const cp = (value: number, best: string | null = 'e2e4'): PositionEval => ({ score: { type: 'cp', value }, best });
+
+const fensOf = (start: string, ucis: string[]) => {
+  const chess = new Chess(start);
+  return [chess.fen(), ...ucis.map((u) => (chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }), chess.fen()))];
+};
 
 describe('classify', () => {
   it('uses book first, then best, then the loss thresholds', () => {
@@ -62,7 +68,7 @@ describe('reviewGame', () => {
 describe('buildGameAnalysis', () => {
   it('produces the API shape with colors, best moves and book flags', () => {
     const a = buildGameAnalysis({
-      fens: ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'x b', 'x w'],
+      fens: fensOf('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ['e2e4', 'f7f6']),
       moves: [
         { san: 'e4', uci: 'e2e4' },
         { san: 'f6', uci: 'f7f6' },
@@ -85,5 +91,67 @@ describe('parseClocks', () => {
   it('reads [%clk] comments, or null when incomplete', () => {
     expect(parseClocks('1. e4 {[%clk 0:02:59.9]} 1... e5 {[%clk 1:00:00]}', 2)).toEqual([179_900, 3_600_000]);
     expect(parseClocks('1. e4 {[%clk 0:02:59.9]} 1... e5', 2)).toBeNull();
+  });
+});
+
+describe('special labels', () => {
+
+  it('brilliant: a best move that leaves a piece to be taken', () => {
+    // White plays Bxh7+ (Greek gift): the bishop can be taken by the king.
+    const start = 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R2QK2R w KQ - 0 1';
+    const fens = fensOf(start, ['d3h7']);
+    const evals = [cp(150, 'd3h7'), cp(180, 'g8h7')];
+    const review = reviewGame(evals, [{ uci: 'd3h7', book: false }], true, fens);
+    expect(review.moves[0]!.classification).toBe('brilliant');
+  });
+
+  it('not brilliant when already completely winning, or for an equal trade', () => {
+    const start = 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R2QK2R w KQ - 0 1';
+    const fens = fensOf(start, ['d3h7']);
+    expect(reviewGame([cp(900, 'd3h7'), cp(900, 'g8h7')], [{ uci: 'd3h7', book: false }], true, fens).moves[0]!.classification).toBe('best');
+    // Queen trade on d8: material is won back, no sacrifice.
+    const trade = 'rnbqkbnr/ppp2ppp/8/3pp3/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3';
+    const tf = fensOf(trade, ['d4e5', 'd5e4', 'd1d8', 'e8d8']);
+    const r = reviewGame([cp(20, 'd4e5'), cp(20, 'd5e4'), cp(20, 'd1d8'), cp(20, 'e8d8'), cp(20, 'b1c3')], tf.slice(1).map((_, i) => ({ uci: ['d4e5', 'd5e4', 'd1d8', 'e8d8'][i]!, book: false })), true, tf);
+    expect(r.moves[2]!.classification).toBe('best');
+  });
+
+  it('great: the only good move', () => {
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const fens = fensOf(start, ['e2e4']);
+    const evals: PositionEval[] = [{ score: { type: 'cp', value: 30 }, best: 'e2e4', second: { type: 'cp', value: -300 } }, cp(30, 'e7e5')];
+    expect(reviewGame(evals, [{ uci: 'e2e4', book: false }], true, fens).moves[0]!.classification).toBe('great');
+    // Without a big gap it's just the best move.
+    evals[0]!.second = { type: 'cp', value: 0 };
+    expect(reviewGame(evals, [{ uci: 'e2e4', book: false }], true, fens).moves[0]!.classification).toBe('best');
+  });
+
+  it('a mate in one is just the best move', () => {
+    // Scholar's mate: Qxf7# (only move that mates; alternatives are much worse)
+    const start = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+    const fens = fensOf(start, ['h5f7']);
+    const evals: PositionEval[] = [{ score: { type: 'mate', value: 1 }, best: 'h5f7', second: { type: 'cp', value: 50 } }, { score: { type: 'mate', value: -1 }, best: null }];
+    expect(reviewGame(evals, [{ uci: 'h5f7', book: false }], true, fens).moves[0]!.classification).toBe('best');
+  });
+
+  it('great is not given for recaptures', () => {
+    const start = 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    const ucis = ['e4d5', 'd8d5'];
+    const fens = fensOf(start, ucis);
+    const evals: PositionEval[] = [cp(30, 'e4d5'), { score: { type: 'cp', value: 120 }, best: 'd8d5', second: { type: 'cp', value: 400 } }, cp(30, 'b1c3')];
+    expect(reviewGame(evals, ucis.map((uci) => ({ uci, book: false })), true, fens).moves[1]!.classification).toBe('best');
+  });
+
+  it("miss: not punishing the opponent's blunder", () => {
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const ucis = ['e2e4', 'd7d5', 'g1f3'];
+    const fens = fensOf(start, ucis);
+    // Black blunders (0 → +400), White gives much of it back (+400 → +200).
+    const evals = [cp(0, 'e2e4'), cp(0, 'e7e5'), cp(400, 'e4d5'), cp(200, 'd5e4')];
+    const r = reviewGame(evals, ucis.map((uci) => ({ uci, book: false })), true, fens);
+    expect(r.moves.map((m) => m.classification)).toEqual(['best', 'blunder', 'miss']);
+    // Playing the engine's best move is never a miss (even when shallow evaluations disagree).
+    const bestReply = [cp(0, 'e2e4'), cp(0, 'e7e5'), cp(400, 'g1f3'), cp(200, 'd5e4')];
+    expect(reviewGame(bestReply, ucis.map((uci) => ({ uci, book: false })), true, fens).moves[2]!.classification).not.toBe('miss');
   });
 });

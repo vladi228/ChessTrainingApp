@@ -2,6 +2,7 @@ import { formatScore } from '@chess/shared';
 import { useTranslation } from 'react-i18next';
 import { useEngineState } from '../../engine/engineStore';
 import { moveNumberLabel, pvToSan } from '../../lib/chess';
+import { moveShare, useExplorerState } from '../../lib/explorer';
 import { useSettings } from '../../lib/settings';
 
 interface Props {
@@ -19,6 +20,7 @@ function formatNps(nps: number): string {
 export function EngineLines({ fen, gameOverText, onPlay }: Props) {
   const { t } = useTranslation();
   const engine = useEngineState();
+  const explorer = useExplorerState();
   const { analysisOn, update, multiPv } = useSettings();
   const lines = engine.fen === fen ? engine.lines : [];
 
@@ -69,6 +71,7 @@ export function EngineLines({ fen, gameOverText, onPlay }: Props) {
             const line = lines[i];
             if (!line) return <li key={i} className="h-8 px-3 py-1.5 text-neutral-600">…</li>;
             const sans = pvToSan(fen, line.pv);
+            const share = explorer.fen === fen && line.pv[0] ? moveShare(explorer.result, line.pv[0]) : null;
             const positive = line.score.value >= 0;
             return (
               <li key={i} className="flex h-8 items-center gap-2 overflow-hidden px-3 py-1.5">
@@ -79,6 +82,11 @@ export function EngineLines({ fen, gameOverText, onPlay }: Props) {
                 >
                   {formatScore(line.score)}
                 </span>
+                {share !== null && (
+                  <span className="w-9 shrink-0 text-right text-[11px] text-neutral-500" title={t('explorer.played')}>
+                    {share < 1 && share > 0 ? '<1' : Math.round(share)}%
+                  </span>
+                )}
                 <span className="truncate text-neutral-300">
                   {sans.map((san, j) => {
                     const num = moveNumberLabel(fen, j);

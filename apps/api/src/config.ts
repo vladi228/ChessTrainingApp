@@ -22,6 +22,8 @@ const EnvSchema = z
     APP_ORIGIN: z.url().optional(),
     /** Behind the ingress: take the client IP from X-Forwarded-For (for rate limits and logs). */
     TRUST_PROXY: flag.default(false),
+    /** Lichess personal API token (no scopes needed) for the opening explorer's Lichess database. */
+    LICHESS_TOKEN: z.string().min(1).optional(),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DB_PASSWORD, {
     message: 'DB_PASSWORD is required in production',

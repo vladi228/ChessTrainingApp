@@ -13,11 +13,15 @@ export interface Settings {
   depth: number;
   analysisOn: boolean;
   showArrows: boolean;
-  /** Depth for reviewing whole games (each position). */
-  reviewDepth: number;
+  /** Speed/quality of game reviews (see REVIEW_PRESETS). */
+  reviewPreset: 'fast' | 'standard' | 'deep';
   /** Last search in "Load a game" on the analysis board. */
   onlineSource: 'chesscom' | 'lichess';
   onlineUsername: string;
+  /** Opening explorer on the analysis board. */
+  explorerDb: 'masters' | 'lichess';
+  explorerSpeeds: string[];
+  explorerRatings: number[];
 }
 
 interface SettingsStore extends Settings {
@@ -34,16 +38,19 @@ export const useSettings = create<SettingsStore>()(
       depth: 30,
       analysisOn: true,
       showArrows: true,
-      reviewDepth: 18,
+      reviewPreset: 'standard',
       onlineSource: 'chesscom',
       onlineUsername: '',
+      explorerDb: 'masters',
+      explorerSpeeds: ['blitz', 'rapid', 'classical'],
+      explorerRatings: [1600, 1800, 2000, 2200, 2500],
       update: (patch) => set(patch),
     }),
     {
       name: 'chess-trainer:settings',
       version: 2,
-      // v1 → v2: added reviewDepth (zustand merges the rest of the stored settings).
-      migrate: (state) => ({ reviewDepth: 18, ...(state as object) }) as SettingsStore,
+      // New fields get their defaults: zustand merges the stored settings into the initial state.
+      migrate: (state) => state as SettingsStore,
     },
   ),
 );
