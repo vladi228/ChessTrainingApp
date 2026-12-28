@@ -16,6 +16,7 @@ import { EvalBar } from './EvalBar';
 import { currentFen, useGame } from './gameStore';
 import { GameMetaBar } from './GameMetaBar';
 import { LoadGame } from './LoadGame';
+import { ClassIcon } from '../../components/ClassIcon';
 import { Explorer } from './Explorer';
 import { MoveList } from './MoveList';
 import { NavButtons } from '../board/NavButtons';
@@ -198,7 +199,7 @@ export function AnalysisPage() {
             startFen={game.startFen}
             onSelect={game.goTo}
             className="max-h-36"
-            annotate={(i) => (openings?.book[i + 1] ? <span className="text-xs text-amber-600">≡</span> : null)}
+            annotate={(i) => (openings?.book[i + 1] ? <ClassIcon c="book" className="h-3.5 w-3.5" /> : null)}
           />
         </section>
         <Explorer fen={fen} onPlay={play} />

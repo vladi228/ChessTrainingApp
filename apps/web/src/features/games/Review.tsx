@@ -15,6 +15,7 @@ import { Chess } from 'chess.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import { ClassIcon } from '../../components/ClassIcon';
 import { OpeningName } from '../../components/OpeningName';
 import { Alert, Button } from '../../components/ui';
 import { analyzeGame, REVIEW_PRESETS, type ReviewPreset, useEngineState } from '../../engine/engineStore';
@@ -78,7 +79,7 @@ function formatClock(ms: number) {
 }
 
 function ClassBadge({ c }: { c: Classification }) {
-  return <span className={`text-xs font-bold ${CLASS_STYLE[c].text}`}>{CLASS_STYLE[c].symbol}</span>;
+  return <ClassIcon c={c} className="h-4 w-4" />;
 }
 
 function PlayerBar({ player, side, you, clock }: { player: GamePlayer; side: Side; you: boolean; clock: number | null }) {
@@ -229,7 +230,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
             <div
               className="board-size review relative"
               data-move-tint={current ? '' : undefined}
-              style={current ? ({ '--move-tint': `${CLASS_STYLE[current.classification].badge}80` } as React.CSSProperties) : undefined}
+              style={current ? ({ '--move-tint': `${CLASS_STYLE[current.classification].color}80` } as React.CSSProperties) : undefined}
             >
               <Board
                 fen={fen}
@@ -277,13 +278,8 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
           {current ? (
             <>
               <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                  style={{ backgroundColor: CLASS_STYLE[current.classification].badge }}
-                >
-                  {CLASS_STYLE[current.classification].symbol}
-                </span>
-                <span className={`truncate font-semibold ${CLASS_STYLE[current.classification].text}`}>
+                <ClassIcon c={current.classification} className="h-6 w-6" />
+                <span className="truncate font-semibold" style={{ color: CLASS_STYLE[current.classification].color }}>
                   {t(`review.moveIs.${current.classification}`, { move: current.san })}
                 </span>
                 <span className="ml-auto shrink-0 font-mono text-xs text-neutral-400">{winner ? '#' : formatScore(current.evalAfter)}</span>
