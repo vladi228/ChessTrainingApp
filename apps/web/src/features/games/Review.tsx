@@ -18,7 +18,7 @@ import { Link, useNavigate } from 'react-router';
 import { ClassIcon } from '../../components/ClassIcon';
 import { OpeningName } from '../../components/OpeningName';
 import { Alert, Button } from '../../components/ui';
-import { analyzeGame, REVIEW_PRESETS, type ReviewPreset, useEngineState } from '../../engine/engineStore';
+import { analyzeGame, REVIEW_PRESETS, type ReviewPreset, reviewParallelism, useEngineState } from '../../engine/engineStore';
 import { errorCode } from '../../lib/api';
 import { parseUci, pvToSan } from '../../lib/chess';
 import { CLASS_STYLE } from '../../lib/classification';
@@ -387,7 +387,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
                 >
                   {PRESETS.map((p) => (
                     <option key={p} value={p}>
-                      {t(`review.presets.${p}`, { seconds: Math.ceil((fens.length * REVIEW_PRESETS[p].movetime) / 1000) })}
+                      {t(`review.presets.${p}`, { seconds: Math.ceil((fens.length * REVIEW_PRESETS[p].movetime) / 1000 / reviewParallelism()) })}
                     </option>
                   ))}
                 </select>

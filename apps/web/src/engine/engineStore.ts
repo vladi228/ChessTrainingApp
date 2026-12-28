@@ -157,9 +157,9 @@ export function preloadEngine(flavor: EngineFlavor): void {
  * review predictable, while most positions still reach the full depth.
  */
 export const REVIEW_PRESETS = {
-  fast: { depth: 14, movetime: 100 },
-  standard: { depth: 18, movetime: 300 },
-  deep: { depth: 22, movetime: 1000 },
+  fast: { depth: 14, movetime: 150 },
+  standard: { depth: 18, movetime: 400 },
+  deep: { depth: 22, movetime: 1200 },
 } as const;
 export type ReviewPreset = keyof typeof REVIEW_PRESETS;
 
@@ -173,10 +173,77 @@ const MAX_RECHECKS = 30;
 const BOOK_LIMIT = { depth: 12, movetime: 100 };
 
 /**
- * Evaluates every position of a game, one after another (for game review), with the two best
- * lines (MultiPV 2: the gap between them shows "only moves"). The live analysis restores its own
- * settings next time.
+ * How many engines review a game side by side. Short searches gain little from more threads
+ * (2 threads reach about the same depth as 8 in 300 ms), so separate engines on separate
+ * positions are faster. Each full engine needs about 350 MB while it runs (its own copy of the
+ * network, hash and threads), so the count follows the device's memory (Chrome reports it, capped
+ * at 8 GB; other browsers don't: 2).
+ */
+export function reviewParallelism(): number {
+  const cores = navigator.hardwareConcurrency || 2;
+  const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const byMemory = memoryGb === undefined ? 2 : memoryGb >= 8 ? 4 : memoryGb >= 4 ? 2 : 1;
+  return Math.max(1, Math.min(byMemory, Math.floor(cores / 2)));
+}
+
+const LICHESS_CASTLING: Record<string, string> = { e1h1: 'e1g1', e1a1: 'e1c1', e8h8: 'e8g8', e8a8: 'e8c8' };
+
+/**
+ * Lichess's cloud evaluation of a position (common positions, mostly openings, analysed very
+ * deeply), or null if it has none. Scores are from White's point of view.
+ */
+async function cloudEval(fen: string, signal: AbortSignal): Promise<{ eval: PositionEval; depth: number } | null> {
+  let res: Response;
+  try {
+    res = await fetch(`https://lichess.org/api/cloud-eval?fen=${encodeURIComponent(fen)}&multiPv=2`, { signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    return null;
+  }
+  if (!res.ok) return null;
+  type Pv = { moves: string; cp?: number; mate?: number };
+  const data = (await res.json()) as { depth?: number; pvs?: Pv[] };
+  const pvs = data.pvs ?? [];
+  if (!pvs[0] || !data.depth) return null;
+  const toScore = (pv: Pv): Score => (pv.mate !== undefined ? { type: 'mate', value: pv.mate } : { type: 'cp', value: pv.cp ?? 0 });
+  let best = pvs[0].moves.split(' ')[0] ?? null;
+  // Lichess writes castling as king-takes-rook; only convert it when it really is the king moving.
+  if (best && LICHESS_CASTLING[best] && new Chess(fen).get(best.slice(0, 2) as never)?.type === 'k') best = LICHESS_CASTLING[best]!;
+  return { eval: { score: toScore(pvs[0]), best, second: pvs[1] ? toScore(pvs[1]) : null }, depth: data.depth };
+}
+
+/**
+ * Runs `work` for every index, on several engines at once. Each engine takes a contiguous run of
+ * positions (neighbouring positions share search results in its hash table); an engine that
+ * finishes early takes positions from the end of the longest remaining run.
+ */
+async function runParallel(engines: Engine[], indexes: number[], work: (e: Engine, i: number) => Promise<void>): Promise<void> {
+  const size = Math.ceil(indexes.length / engines.length);
+  const runs = engines.map((_, k) => indexes.slice(k * size, (k + 1) * size));
+  await Promise.all(
+    engines.map(async (e, k) => {
+      for (;;) {
+        let i = runs[k]!.shift();
+        if (i === undefined) {
+          const longest = runs.reduce((a, r) => (r.length > a.length ? r : a));
+          i = longest.pop();
+          if (i === undefined) return;
+        }
+        await work(e, i);
+      }
+    }),
+  );
+}
+
+/**
+ * Evaluates every position of a game for the review, with the two best lines (MultiPV 2: the gap
+ * between them shows "only moves"):
+ * 1. Lichess cloud evaluations from the start, while it has them (openings, very deep, instant).
+ * 2. The rest on several engines side by side.
+ * 3. A deeper second look around big drops, and a check of "best" moves the next position refutes.
+ * The live analysis restores its own settings next time.
  * @param book positions that are in the opening book (searched briefly)
+ * @param moves the moves played (UCI): moves[i] leads from fens[i] to fens[i + 1]
  */
 export async function analyzeGame(
   fens: string[],
@@ -184,78 +251,123 @@ export async function analyzeGame(
   onProgress: (done: number, total: number) => void,
   signal: AbortSignal,
   book: boolean[] = [],
-  /** The moves played (UCI), one per position transition: moves[i] leads from fens[i] to fens[i + 1]. */
   moves: string[] = [],
 ): Promise<{ evals: PositionEval[]; engine: string; depth: number }> {
   requestId++; // cancels any live analysis still waiting for the engine
   const limits = REVIEW_PRESETS[preset] ?? REVIEW_PRESETS.standard;
-  const settings = useSettings.getState();
-  const e = await getEngine(settings.flavor);
-  e.setOptions({ threads: settings.threads, hashMb: settings.hashMb, multiPv: 2 });
-
-  const evals: PositionEval[] = [];
-  const depths: number[] = [];
-  for (const [i, fen] of fens.entries()) {
-    if (signal.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
-    // The position after a book move is still worth a real search if it's the last book position.
-    const quick = book[i] === true && book[i + 1] === true;
-    const { depth, ...result } = await evaluatePosition(e, fen, quick ? BOOK_LIMIT : limits, signal);
-    evals.push(result);
-    if (depth && !quick) depths.push(depth);
-    onProgress(evals.length, fens.length);
-  }
-  // Second look: where the evaluation drops sharply between two positions, both are searched again,
-  // deeper (the hash table from the first pass helps). Two quick, separate searches sometimes
-  // disagree (one sees a tactic, the next doesn't); a mistake should only be reported if it's real.
   const deep = { depth: limits.depth + 4, movetime: limits.movetime * 4 };
-  const recheck = new Set<number>();
-  for (let i = 0; i + 1 < fens.length && recheck.size < MAX_RECHECKS; i++) {
-    if (book[i + 1]) continue;
-    const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
-    const before = winPercent(evals[i]!.score);
-    const after = winPercent(evals[i + 1]!.score);
-    const loss = moverIsWhite ? before - after : after - before;
-    if (loss >= RECHECK_LOSS) {
-      recheck.add(i);
-      recheck.add(i + 1);
+  const settings = useSettings.getState();
+  const main = await getEngine(settings.flavor);
+  const historyOf = (i: number) => (moves.length === fens.length - 1 ? { startFen: fens[0]!, moves: moves.slice(0, i) } : undefined);
+
+  const evals: (PositionEval | undefined)[] = new Array(fens.length);
+  const depths: number[] = [];
+  let done = 0;
+  let total = fens.length;
+  const tick = () => onProgress(++done, total);
+  const aborted = () => {
+    if (signal.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
+  };
+
+  // 1. Cloud evaluations, one request at a time (as Lichess asks), until the first position it doesn't have.
+  let cloudCount = 0;
+  for (const fen of fens) {
+    aborted();
+    if (new Chess(fen).isGameOver()) break;
+    const cloud = await cloudEval(fen, signal);
+    if (!cloud || cloud.depth < limits.depth) break;
+    evals[cloudCount++] = cloud.eval;
+    depths.push(cloud.depth);
+    tick();
+  }
+
+  // 2. Local engines for the rest.
+  const n = reviewParallelism();
+  const helpers: Engine[] = [];
+  try {
+    const remaining = fens.map((_, i) => i).filter((i) => i >= cloudCount);
+    if (remaining.length > 8 && n > 1) {
+      const started = await Promise.allSettled(
+        Array.from({ length: n - 1 }, async () => {
+          const h = new Engine(main.flavor);
+          await h.init();
+          return h;
+        }),
+      );
+      for (const r of started) if (r.status === 'fulfilled') helpers.push(r.value);
     }
-  }
-  let done = fens.length;
-  for (const i of [...recheck].sort((a, b) => a - b)) {
-    if (signal.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
-    const { depth, ...result } = await evaluatePosition(e, fens[i]!, deep, signal);
-    evals[i] = result;
-    if (depth) depths.push(depth);
-    onProgress(++done, fens.length + recheck.size);
-  }
+    const engines = [main, ...helpers];
+    for (const e of engines) {
+      e.setOptions({
+        threads: Math.max(1, Math.floor(settings.threads / engines.length)),
+        hashMb: Math.max(16, Math.floor(settings.hashMb / engines.length)),
+        multiPv: 2,
+      });
+    }
 
-  // Refuted "best" moves: the engine's choice was played, yet the next position (searched on its
-  // own, one move deeper into that line) is clearly worse for the mover. The quick search missed a
-  // tactic, so search again without that move: if another move is better, the played move was
-  // really a mistake. Done from the end, so a correction also counts for the move before.
-  const refuted: number[] = [];
-  for (let i = fens.length - 2; i >= 0; i--) {
-    if (book[i + 1] || !moves[i] || evals[i]!.best !== moves[i]) continue;
-    const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
-    const pov = (s: Score) => (moverIsWhite ? winPercent(s) : 100 - winPercent(s));
-    if (pov(evals[i]!.score) - pov(evals[i + 1]!.score) < REFUTED_LOSS) continue;
-    const others = new Chess(fens[i]!).moves({ verbose: true }).map((m) => m.lan).filter((m) => m !== moves[i]);
-    if (others.length === 0) continue;
-    if (signal.aborted) throw new DOMException('Analysis cancelled', 'AbortError');
-    refuted.push(i);
-    onProgress(++done, fens.length + recheck.size + refuted.length);
-    const { depth: altDepth, ...alt } = await evaluatePosition(e, fens[i]!, deep, signal, others);
-    if (altDepth) depths.push(altDepth);
-    const played = evals[i + 1]!.score;
-    evals[i] =
-      pov(alt.score) > pov(played)
-        ? { score: alt.score, best: alt.best, second: played }
-        : { score: played, best: moves[i]!, second: alt.score };
-  }
+    await runParallel(engines, remaining, async (e, i) => {
+      aborted();
+      // The position after a book move is still worth a real search if it's the last book position.
+      const quick = book[i] === true && book[i + 1] === true;
+      const { depth, ...result } = await evaluatePosition(e, fens[i]!, quick ? BOOK_LIMIT : limits, signal, undefined, historyOf(i));
+      evals[i] = result;
+      if (depth && !quick) depths.push(depth);
+      tick();
+    });
+    const ev = evals as PositionEval[];
 
-  // Typical depth reached (the time limit stops some searches before the preset's maximum).
-  depths.sort((a, b) => a - b);
-  return { evals, engine: `${e.name} · ${e.flavor}`, depth: depths[depths.length >> 1] ?? limits.depth };
+    // 3a. Second look: where the evaluation drops sharply between two positions, both are searched
+    // again, deeper. Two quick, separate searches sometimes disagree (one sees a tactic, the next
+    // doesn't); a mistake should only be reported if it's real.
+    const recheck = new Set<number>();
+    for (let i = cloudCount; i + 1 < fens.length && recheck.size < MAX_RECHECKS; i++) {
+      if (book[i + 1]) continue;
+      const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
+      const before = winPercent(ev[i]!.score);
+      const after = winPercent(ev[i + 1]!.score);
+      if ((moverIsWhite ? before - after : after - before) >= RECHECK_LOSS) {
+        recheck.add(i);
+        recheck.add(i + 1);
+      }
+    }
+    total += recheck.size;
+    await runParallel(engines, [...recheck].sort((a, b) => a - b), async (e, i) => {
+      aborted();
+      const { depth, ...result } = await evaluatePosition(e, fens[i]!, deep, signal, undefined, historyOf(i));
+      ev[i] = result;
+      if (depth) depths.push(depth);
+      tick();
+    });
+
+    // 3b. Refuted "best" moves: the engine's choice was played, yet the next position (searched on
+    // its own, one move deeper into that line) is clearly worse for the mover. The quick search
+    // missed a tactic, so search again without that move: if another move is better, the played
+    // move was really a mistake. From the end, so a correction also counts for the move before.
+    for (let i = fens.length - 2; i >= cloudCount; i--) {
+      if (book[i + 1] || !moves[i] || ev[i]!.best !== moves[i]) continue;
+      const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
+      const pov = (s: Score) => (moverIsWhite ? winPercent(s) : 100 - winPercent(s));
+      if (pov(ev[i]!.score) - pov(ev[i + 1]!.score) < REFUTED_LOSS) continue;
+      const others = new Chess(fens[i]!).moves({ verbose: true }).map((m) => m.lan).filter((m) => m !== moves[i]);
+      if (others.length === 0) continue;
+      aborted();
+      total++;
+      const { depth: altDepth, ...alt } = await evaluatePosition(main, fens[i]!, deep, signal, others, historyOf(i));
+      tick();
+      if (altDepth) depths.push(altDepth);
+      const played = ev[i + 1]!.score;
+      ev[i] =
+        pov(alt.score) > pov(played) ? { score: alt.score, best: alt.best, second: played } : { score: played, best: moves[i]!, second: alt.score };
+    }
+
+    // Typical depth reached (the time limit stops some searches before the preset's maximum).
+    depths.sort((a, b) => a - b);
+    const engines_ = helpers.length ? ` ×${engines.length}` : '';
+    const cloud = cloudCount ? ` + Lichess cloud (${cloudCount})` : '';
+    return { evals: ev, engine: `${main.name} · ${main.flavor}${engines_}${cloud}`, depth: depths[depths.length >> 1] ?? limits.depth };
+  } finally {
+    for (const h of helpers) h.terminate();
+  }
 }
 
 function evaluatePosition(
@@ -264,6 +376,7 @@ function evaluatePosition(
   limits: { depth: number; movetime: number },
   signal: AbortSignal,
   searchmoves?: string[],
+  history?: { startFen: string; moves: string[] },
 ): Promise<PositionEval & { depth: number }> {
   // Game over: no engine needed (and Stockfish has no move to report).
   const chess = new Chess(fen);
@@ -285,6 +398,7 @@ function evaluatePosition(
       depth: limits.depth,
       movetime: limits.movetime,
       searchmoves,
+      history,
       onInfo: (info, sideToMove) => {
         if (info.multipv > 2 || !info.score) return;
         // Prefer exact scores; a bound only replaces an older/shallower result.

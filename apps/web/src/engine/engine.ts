@@ -15,6 +15,8 @@ export interface SearchRequest {
   movetime?: number;
   /** Only consider these moves (UCI), e.g. "everything except the move that was played". */
   searchmoves?: string[];
+  /** How the game reached `fen` (start position + UCI moves), so the engine sees repetitions. */
+  history?: { startFen: string; moves: string[] };
   onInfo: (info: UciInfo, sideToMove: Color) => void;
   onDone?: (bestMove: string | null) => void;
 }
@@ -146,7 +148,11 @@ export class Engine {
     this.current = { ...req, sideToMove };
     this.searching = true;
     this.stopping = false;
-    this.send(`position fen ${req.fen}`);
+    this.send(
+      req.history && req.history.moves.length > 0
+        ? `position fen ${req.history.startFen} moves ${req.history.moves.join(' ')}`
+        : `position fen ${req.fen}`,
+    );
     let go = `go depth ${req.depth}`;
     if (req.movetime) go += ` movetime ${req.movetime}`;
     if (req.searchmoves?.length) go += ` searchmoves ${req.searchmoves.join(' ')}`;
