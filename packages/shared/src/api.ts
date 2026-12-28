@@ -51,6 +51,7 @@ export type ApiErrorCode =
   | 'not_found'
   | 'rate_limited'
   | 'bad_origin'
+  | 'upstream_unavailable'
   | 'internal';
 
 export interface ApiErrorBody {

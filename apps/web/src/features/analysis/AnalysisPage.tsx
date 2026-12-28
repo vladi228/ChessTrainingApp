@@ -14,7 +14,9 @@ import { EngineLines } from './EngineLines';
 import { EngineSettings } from './EngineSettings';
 import { EvalBar } from './EvalBar';
 import { currentFen, useGame } from './gameStore';
+import { GameMetaBar } from './GameMetaBar';
 import { LoadPosition } from './LoadPosition';
+import { OnlineGames } from './OnlineGames';
 import { MoveList } from './MoveList';
 import { OpeningName } from '../../components/OpeningName';
 import { useOpeningBook } from '../../lib/openings';
@@ -148,6 +150,7 @@ export function AnalysisPage() {
 
       <aside className="flex min-w-0 flex-col gap-3">
         <EngineLines fen={fen} gameOverText={position.gameOver} onPlay={play} />
+        <GameMetaBar />
         <OpeningName opening={openings?.openingAt[game.cursor] ?? null} inBook={openings?.book[game.cursor]} atStart={game.cursor === 0} />
         <MoveList
           sans={game.plies.map((p) => p.san)}
@@ -188,6 +191,7 @@ export function AnalysisPage() {
             ↺
           </button>
         </div>
+        <OnlineGames />
         <EngineSettings />
         <LoadPosition fen={fen} />
       </aside>

@@ -119,3 +119,32 @@ describe('games', () => {
     expect((await ctx.app.inject({ url: '/api/games' })).statusCode).toBe(401);
   });
 });
+
+describe('chess.com pass-through', () => {
+  const MONTH = { games: [makeGame({ sans: ['e4', 'e5'] })] };
+  const fetchMock2 = mockFetch({
+    'https://api.chess.com/pub/player/someplayer/games/archives': { archives: ['https://api.chess.com/pub/player/someplayer/games/2024/03'] },
+    'https://api.chess.com/pub/player/someplayer/games/2024/03': MONTH,
+  });
+  const ctx = useTestApp({}, { chesscomFetch: fetchMock2.fn });
+  const get = (url: string, cookie?: string) => ctx.app.inject({ url, headers: cookie ? { cookie } : {} });
+
+  it('passes archives and months through for logged-in users', async () => {
+    const cookie = await registerUser(ctx, 'proxyuser');
+    const archives = await get('/api/chesscom/player/SomePlayer/games/archives', cookie);
+    expect(archives.statusCode).toBe(200);
+    expect(archives.json().archives).toHaveLength(1);
+    const month = await get('/api/chesscom/player/someplayer/games/2024/03', cookie);
+    expect(month.json().games).toHaveLength(1);
+    expect(month.headers['cache-control']).toBe('private, max-age=86400');
+  });
+
+  it('maps errors and rejects anything else', async () => {
+    const cookie = await registerUser(ctx, 'proxyuser2');
+    expect((await get('/api/chesscom/player/nobody/games/archives', cookie)).statusCode).toBe(404);
+    expect((await get('/api/chesscom/player/some%2Fplayer/games/archives', cookie)).statusCode).toBe(400);
+    expect((await get('/api/chesscom/player/someplayer/games/2024/13', cookie)).statusCode).toBe(400);
+    expect((await get('/api/chesscom/player/someplayer/stats', cookie)).statusCode).toBe(404);
+    expect((await get('/api/chesscom/player/someplayer/games/archives')).statusCode).toBe(401);
+  });
+});

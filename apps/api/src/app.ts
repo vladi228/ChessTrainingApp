@@ -12,6 +12,7 @@ import type { User } from './db/schema';
 import { ApiError } from './lib/errors';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
+import { chesscomRoutes } from './routes/chesscom';
 import { gamesRoutes } from './routes/games';
 import { healthRoutes } from './routes/health';
 import { meRoutes } from './routes/me';
@@ -112,6 +113,7 @@ export async function buildApp({ config, db, pingDb, chesscomFetch }: AppOptions
       await api.register(meRoutes, { prefix: '/me' });
       await api.register(adminRoutes, { prefix: '/admin' });
       await api.register(gamesRoutes, { prefix: '/games', importer, book });
+      await api.register(chesscomRoutes, { prefix: '/chesscom', fetchFn: chesscomFetch ?? fetch });
     },
     { prefix: '/api' },
   );

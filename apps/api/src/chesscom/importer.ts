@@ -3,20 +3,11 @@ import { and, count, eq, max } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from '../db';
 import { chesscomArchives, games } from '../db/schema';
+import { CHESSCOM_API, ChesscomError, chesscomGet } from './client';
 import { type ChesscomGame, gameFromChesscom } from './parse';
-
-const API = 'https://api.chess.com/pub/player';
-// Chess.com asks API clients to identify themselves.
-const USER_AGENT = 'chess-training-app (self-hosted)';
 
 type RunStatus = Pick<ImportStatus, 'state' | 'monthsTotal' | 'monthsDone' | 'imported' | 'error'>;
 const IDLE: RunStatus = { state: 'idle', monthsTotal: 0, monthsDone: 0, imported: 0, error: null };
-
-class ChesscomError extends Error {
-  constructor(readonly code: 'chesscom_user_not_found' | 'chesscom_unavailable') {
-    super(code);
-  }
-}
 
 /** A month is complete once it's over: e.g. ".../games/2026/11" during December 2026. */
 export function isPastMonth(archiveUrl: string, now = new Date()): boolean {
@@ -67,7 +58,7 @@ export class ChesscomImporter {
 
   private async run(userId: string, username: string, run: RunStatus) {
     try {
-      const { archives } = await this.getJson<{ archives: string[] }>(`${API}/${encodeURIComponent(username.toLowerCase())}/games/archives`);
+      const { archives } = await this.getJson<{ archives: string[] }>(`${CHESSCOM_API}/${encodeURIComponent(username.toLowerCase())}/games/archives`);
       const done = await this.db
         .select({ url: chesscomArchives.url })
         .from(chesscomArchives)
@@ -99,25 +90,13 @@ export class ChesscomImporter {
       this.log.info({ userId, months: run.monthsDone, imported: run.imported }, 'chess.com import finished');
     } catch (err) {
       run.state = 'error';
-      run.error = err instanceof ChesscomError ? err.code : 'chesscom_unavailable';
+      run.error = err instanceof ChesscomError && err.code === 'chesscom_user_not_found' ? err.code : 'chesscom_unavailable';
       this.log.warn({ userId, err }, 'chess.com import failed');
     }
   }
 
-  /** GET with retries on rate limiting (429) and server errors. */
-  private async getJson<T>(url: string): Promise<T> {
-    for (let attempt = 1; ; attempt++) {
-      let res: Response | null = null;
-      try {
-        res = await this.fetchFn(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(30_000) });
-      } catch {
-        // network error / timeout: retry below
-      }
-      if (res?.ok) return (await res.json()) as T;
-      if (res?.status === 404) throw new ChesscomError('chesscom_user_not_found');
-      if (attempt >= 3) throw new ChesscomError('chesscom_unavailable');
-      await sleep(this.pauseMs ? 2000 * attempt : 0);
-    }
+  private getJson<T>(url: string): Promise<T> {
+    return chesscomGet<T>(url, this.fetchFn, this.pauseMs ? 2000 : 0);
   }
 }
 

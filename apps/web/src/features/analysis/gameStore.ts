@@ -9,8 +9,17 @@ export interface Ply {
   fen: string;
 }
 
+/** Where a loaded game came from (shown above the move list). */
+export interface GameMeta {
+  white: { name: string; rating: number | null };
+  black: { name: string; rating: number | null };
+  result: string;
+  url: string | null;
+}
+
 interface GameStore {
   startFen: string;
+  meta: GameMeta | null;
   plies: Ply[];
   /** Number of plies played on the board (0 = start position). */
   cursor: number;
@@ -25,7 +34,7 @@ interface GameStore {
   flip: () => void;
   reset: () => void;
   loadFen: (fen: string) => boolean;
-  loadPgn: (pgn: string) => boolean;
+  loadPgn: (pgn: string, options?: { meta?: GameMeta; atStart?: boolean }) => boolean;
 }
 
 export const currentFen = (s: Pick<GameStore, 'startFen' | 'plies' | 'cursor'>) =>
@@ -33,6 +42,7 @@ export const currentFen = (s: Pick<GameStore, 'startFen' | 'plies' | 'cursor'>) 
 
 export const useGame = create<GameStore>()((set, get) => ({
   startFen: START_FEN,
+  meta: null,
   plies: [],
   cursor: 0,
   orientation: 'white',
@@ -62,19 +72,19 @@ export const useGame = create<GameStore>()((set, get) => ({
   first: () => set({ cursor: 0 }),
   last: () => set((s) => ({ cursor: s.plies.length })),
   flip: () => set((s) => ({ orientation: s.orientation === 'white' ? 'black' : 'white' })),
-  reset: () => set({ startFen: START_FEN, plies: [], cursor: 0 }),
+  reset: () => set({ startFen: START_FEN, plies: [], cursor: 0, meta: null }),
 
   loadFen: (fen) => {
     try {
       const chess = new Chess(fen.trim());
-      set({ startFen: chess.fen(), plies: [], cursor: 0 });
+      set({ startFen: chess.fen(), plies: [], cursor: 0, meta: null });
       return true;
     } catch {
       return false;
     }
   },
 
-  loadPgn: (pgn) => {
+  loadPgn: (pgn, options = {}) => {
     const chess = new Chess();
     try {
       chess.loadPgn(pgn.trim());
@@ -84,7 +94,7 @@ export const useGame = create<GameStore>()((set, get) => ({
     const history = chess.history({ verbose: true });
     const startFen = history[0]?.before ?? chess.getHeaders()['FEN'] ?? START_FEN;
     const plies = history.map((m) => ({ san: m.san, uci: m.lan, fen: m.after }));
-    set({ startFen, plies, cursor: plies.length });
+    set({ startFen, plies, cursor: options.atStart ? 0 : plies.length, meta: options.meta ?? null });
     return true;
   },
 }));

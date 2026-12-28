@@ -15,6 +15,9 @@ export interface Settings {
   showArrows: boolean;
   /** Depth for reviewing whole games (each position). */
   reviewDepth: number;
+  /** Last search in "Load a game" on the analysis board. */
+  onlineSource: 'chesscom' | 'lichess';
+  onlineUsername: string;
 }
 
 interface SettingsStore extends Settings {
@@ -32,6 +35,8 @@ export const useSettings = create<SettingsStore>()(
       analysisOn: true,
       showArrows: true,
       reviewDepth: 18,
+      onlineSource: 'chesscom',
+      onlineUsername: '',
       update: (patch) => set(patch),
     }),
     {

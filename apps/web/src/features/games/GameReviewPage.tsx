@@ -173,7 +173,10 @@ export function GameReviewPage() {
   const openInAnalysis = () => {
     if (!data) return;
     const g = useGame.getState();
-    g.loadPgn(data.game.pgn);
+    const { game } = data;
+    g.loadPgn(game.pgn, {
+      meta: { white: game.white, black: game.black, result: game.result === 'draw' ? '1/2-1/2' : (game.result === 'win') === (game.myColor === 'white') ? '1-0' : '0-1', url: game.url },
+    });
     g.goTo(cursor);
     if (g.orientation !== orientation) g.flip();
     navigate('/');

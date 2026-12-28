@@ -124,7 +124,8 @@
     "not_found": "Not found.",
     "rate_limited": "Too many attempts. Please wait a few minutes.",
     "bad_origin": "Request blocked (wrong origin).",
-    "internal": "Something went wrong. Please try again."
+    "internal": "Something went wrong. Please try again.",
+    "upstream_unavailable": "Chess.com is not reachable right now. Try again later."
   },
   "games": {
     "title": "My games",
@@ -156,7 +157,10 @@
         "bullet": "Bullet",
         "blitz": "Blitz",
         "rapid": "Rapid",
-        "daily": "Daily"
+        "daily": "Daily",
+        "ultraBullet": "UltraBullet",
+        "classical": "Classical",
+        "correspondence": "Correspondence"
       },
       "color": {
         "white": "White",
@@ -223,6 +227,28 @@
       "insufficient": "insufficient material",
       "50move": "50-move rule",
       "timevsinsufficient": "timeout vs insufficient material"
+    }
+  },
+  "online": {
+    "title": "Load a game from Chess.com or Lichess",
+    "username": "Username or game link",
+    "placeholderChesscom": "Chess.com username",
+    "placeholderLichess": "Lichess username or game link",
+    "search": "Search",
+    "loading": "Loading games…",
+    "more": "Load older games",
+    "noGames": "No games found.",
+    "vs": "vs",
+    "original": "Open the original game",
+    "hint": "Any player works. Games are loaded straight from Chess.com / Lichess and are not saved.",
+    "errors": {
+      "user_not_found": "No player with this username.",
+      "game_not_found": "Game not found.",
+      "rate_limited": "Too many requests. Wait a minute and try again.",
+      "unavailable": "The site is not reachable right now. Try again later.",
+      "chesscom_link": "Chess.com game links can't be loaded directly. Search for the player's username instead.",
+      "bad_pgn": "This game can't be loaded.",
+      "chesscom_blocked": "Chess.com blocked the request from your browser. Log in to load Chess.com games through this server, or use Lichess."
     }
   }
 }
