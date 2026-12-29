@@ -10,6 +10,11 @@ import { RegisterPage } from './features/auth/RegisterPage';
 import { BoardReviewPage } from './features/games/BoardReviewPage';
 import { GameReviewPage } from './features/games/GameReviewPage';
 import { GamesPage } from './features/games/GamesPage';
+import { MistakesTab } from './features/training/MistakesTab';
+import { OpeningsTab } from './features/training/OpeningsTab';
+import { PuzzlesTab } from './features/training/PuzzlesTab';
+import { TrainingPage } from './features/training/TrainingPage';
+import { TrapPage, TrapsTab } from './features/training/TrapsTab';
 import { useAuth } from './lib/auth';
 
 export function App() {
@@ -43,6 +48,21 @@ export function App() {
                 </RequireAuth>
               }
             />
+            <Route
+              path="/training"
+              element={
+                <RequireAuth>
+                  <TrainingPage />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<Navigate to="openings" replace />} />
+              <Route path="openings" element={<OpeningsTab />} />
+              <Route path="traps" element={<TrapsTab />} />
+              <Route path="traps/:id" element={<TrapPage />} />
+              <Route path="puzzles" element={<PuzzlesTab />} />
+              <Route path="mistakes" element={<MistakesTab />} />
+            </Route>
             <Route
               path="/settings"
               element={

@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./openings-data": "./src/openings-data.ts"
+    "./openings-data": "./src/openings-data.ts",
+    "./opening-lines": "./src/opening-lines.ts"
   },
   "scripts": {
     "test": "vitest run",

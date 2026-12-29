@@ -464,6 +464,21 @@ export async function searchLine(fen: string, signal: AbortSignal): Promise<stri
   return (await evaluatePosition(e, fen, LINE_LIMIT, signal)).pv ?? [];
 }
 
+/** How the trainers judge a move that isn't the expected one. */
+const JUDGE_LIMIT: SearchLimits = { depth: 16, movetime: 2500 };
+
+/**
+ * The best move's evaluation and the given move's, from the same search settings, so the two can
+ * be compared fairly (both White's point of view).
+ */
+export async function compareMove(fen: string, uci: string, signal: AbortSignal): Promise<{ best: EngineResult; move: EngineResult }> {
+  const e = await getEngine(useSettings.getState().flavor);
+  signal.throwIfAborted();
+  const best = await evaluatePosition(e, fen, JUDGE_LIMIT, signal);
+  const move = best.best === uci ? best : await evaluatePosition(e, fen, JUDGE_LIMIT, signal, [uci]);
+  return { best, move };
+}
+
 function evaluatePosition(
   e: Engine,
   fen: string,

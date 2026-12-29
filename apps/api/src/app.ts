@@ -19,6 +19,8 @@ import { explorerRoutes } from './routes/explorer';
 import { gamesRoutes } from './routes/games';
 import { healthRoutes } from './routes/health';
 import { meRoutes } from './routes/me';
+import { puzzlesRoutes } from './routes/puzzles';
+import { trainingRoutes } from './routes/training';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -124,6 +126,8 @@ export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetc
       await api.register(explorerRoutes, { prefix: '/explorer', token: config.LICHESS_TOKEN, fetchFn: explorerFetch ?? fetch });
       const servers = engineServers !== undefined ? engineServers : config.ENGINE_HOST ? new EngineServers(config.ENGINE_HOST, config.ENGINE_PORT) : null;
       await api.register(engineRoutes, { prefix: '/engine', servers });
+      await api.register(trainingRoutes, { prefix: '/training' });
+      await api.register(puzzlesRoutes, { prefix: '/puzzles' });
     },
     { prefix: '/api' },
   );

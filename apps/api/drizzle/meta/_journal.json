@@ -15,6 +15,13 @@
       "when": 1798413404964,
       "tag": "0001_games",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798567219331,
+      "tag": "0002_training",
+      "breakpoints": true
     }
   ]
 }

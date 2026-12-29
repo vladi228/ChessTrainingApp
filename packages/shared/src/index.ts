@@ -6,3 +6,5 @@ export * from './pgn';
 export * from './score';
 export * from './uci';
 export * from './engine';
+export * from './training';
+export * from './traps';

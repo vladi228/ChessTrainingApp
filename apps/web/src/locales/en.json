@@ -5,7 +5,8 @@
       "analysis": "Analysis",
       "settings": "Settings",
       "admin": "Admin",
-      "games": "Games"
+      "games": "Games",
+      "training": "Training"
     }
   },
   "engine": {
@@ -312,5 +313,135 @@
     },
     "showAll": "Show all {{count}} moves",
     "showLess": "Show fewer"
+  },
+  "training": {
+    "tabs": {
+      "openings": "Openings",
+      "traps": "Traps",
+      "puzzles": "Puzzles",
+      "mistakes": "My mistakes"
+    },
+    "loading": "Loading…",
+    "noMovesYet": "No moves yet.",
+    "feedback": {
+      "good": "{{move}}: correct",
+      "wrong": "{{move}} is not the move. Play {{expected}} (the arrow) to go on.",
+      "other": "{{move}} is also theory, but this line goes on differently. Try another move.",
+      "hint": "The move is {{expected}}."
+    },
+    "side": {
+      "white": "White",
+      "black": "Black"
+    },
+    "dueCount_one": "{{count}} due",
+    "dueCount_other": "{{count}} due",
+    "openings": {
+      "choose": "Train an opening",
+      "intro": "Pick an opening and a side. You play your side's moves, the trainer plays the other side's main lines. Lines you miss come back soon, lines you know come back later (spaced repetition).",
+      "search": "Search openings and variations, e.g. Najdorf or C50",
+      "popular": "Popular openings",
+      "lines_one": "{{count}} line",
+      "lines_other": "{{count}} lines",
+      "playAs_white": "Train as White",
+      "playAs_black": "Train as Black",
+      "nothingFound": "No opening found.",
+      "mine": "My openings",
+      "noneYet": "Openings you train show up here, with what is due.",
+      "change": "Change opening",
+      "noLines": "This opening has no lines with moves for this side. Try the other side.",
+      "doneClean": "Line complete, no mistakes!",
+      "doneMistakes_one": "Line complete, with {{count}} mistake.",
+      "doneMistakes_other": "Line complete, with {{count}} mistakes."
+    },
+    "stats": {
+      "lines": "lines",
+      "new": "new",
+      "due": "due",
+      "learned": "learned",
+      "seen": "seen",
+      "positions": "positions"
+    },
+    "reset": "Reset progress",
+    "resetConfirm": "Forget all progress for this?",
+    "resetYes": "Yes, reset",
+    "cancel": "Cancel",
+    "nextLine": "Next line",
+    "again": "Again",
+    "yourMove_white": "Your move (White).",
+    "yourMove_black": "Your move (Black).",
+    "waiting": "…",
+    "hint": "Hint",
+    "skip": "Skip",
+    "reason": {
+      "due": "due for review",
+      "new": "new line",
+      "practice": "extra practice"
+    },
+    "backSoon": "It comes back in a few minutes.",
+    "backInDays_one": "Next review in {{count}} day.",
+    "backInDays_other": "Next review in {{count}} days.",
+    "traps": {
+      "intro": "Classic opening traps. Learn the idea, then practise setting the trap: the trainer plays the victim's moves.",
+      "moves_one": "{{count}} move",
+      "moves_other": "{{count}} moves",
+      "notFound": "No such trap.",
+      "all": "All traps",
+      "learn": "Learn",
+      "practice": "Practice",
+      "learnHint_white": "Step through the moves with ← → or the buttons. You set the trap as White.",
+      "learnHint_black": "Step through the moves with ← → or the buttons. You set the trap as Black.",
+      "practiceNow": "Practice it",
+      "doneClean": "Trap sprung!",
+      "next": "Next trap",
+      "punish": "They fell for it: punish the mistake!"
+    },
+    "puzzles": {
+      "title": "Puzzles",
+      "emptyTitle": "No puzzles yet",
+      "empty": "Puzzles come from the Lichess puzzle database. An admin imports them on the server (README: Puzzles), with the API's CLI:",
+      "available_one": "{{count}} puzzle",
+      "available_other": "{{count}} puzzles",
+      "rating": "rating",
+      "solved": "solved",
+      "tried": "tried",
+      "anyOpening": "Any opening",
+      "anyVariation": "Any variation",
+      "noneLeft": "No more puzzles for this opening near your rating. Pick another opening.",
+      "ratedAs": "Puzzle rated {{rating}}",
+      "find_white": "Find the best move for White",
+      "find_black": "Find the best move for Black",
+      "yourMove": "Your move.",
+      "solvedIt": "Solved!",
+      "wrong": "Not that. The move was {{move}}.",
+      "ratingNow": "Rating {{rating}} ({{change}})",
+      "next": "Next puzzle",
+      "showSolution": "Show solution",
+      "game": "Game on Lichess"
+    },
+    "mistakes": {
+      "title": "My mistakes",
+      "intro": "Positions from your reviewed games where you made a mistake, blunder or miss. Find the better move; the engine checks moves other than its own.",
+      "none": "No mistakes yet: review some games first.",
+      "sessionDone": "Session done.",
+      "start_one": "Train {{count}} position",
+      "start_other": "Train {{count}} positions",
+      "caughtUp": "Nothing due right now.",
+      "practice": "Practice anyway",
+      "positionOf": "Position {{n}} of {{total}}",
+      "stop": "Stop",
+      "game": "vs {{opponent}}, {{date}}",
+      "openGame": "Open game",
+      "youPlayed": "In the game you played",
+      "checking": "Checking your move with the engine…",
+      "findBetter": "Find a better move.",
+      "best": "{{move}}: the best move!",
+      "good": "{{move}} is good too (the engine's choice: {{best}}).",
+      "same": "That's the move from the game. Better was {{best}}.",
+      "bad": "{{move}} isn't much better. The move was {{best}}.",
+      "next": "Next position",
+      "finish": "Finish"
+    },
+    "trainThis": "Train this opening",
+    "trainShort": "Train"
   }
 }

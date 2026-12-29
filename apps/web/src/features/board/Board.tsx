@@ -13,11 +13,13 @@ export interface BoardProps {
   check: boolean;
   shapes?: DrawShape[];
   viewOnly?: boolean;
+  /** Change it to put the pieces back to `fen` even though `fen` is the same (e.g. a refused move). */
+  revision?: number | string;
   onMove: (orig: Key, dest: Key) => void;
 }
 
 /** React wrapper around Lichess' chessground board. */
-export function Board({ fen, orientation, turnColor, dests, lastMove, check, shapes = [], viewOnly, onMove }: BoardProps) {
+export function Board({ fen, orientation, turnColor, dests, lastMove, check, shapes = [], viewOnly, revision, onMove }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const onMoveRef = useRef(onMove);
@@ -52,7 +54,7 @@ export function Board({ fen, orientation, turnColor, dests, lastMove, check, sha
       viewOnly,
       movable: { color: viewOnly ? undefined : turnColor, dests },
     });
-  }, [fen, orientation, turnColor, dests, lastMove, check, viewOnly]);
+  }, [fen, orientation, turnColor, dests, lastMove, check, viewOnly, revision]);
 
   useEffect(() => {
     api.current?.setAutoShapes(shapes);

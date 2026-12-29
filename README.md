@@ -13,7 +13,12 @@ Chess analysis and opening trainer that runs Stockfish 19 (full NNUE, multi-thre
   - **Any game**: the analysis board loads games of any Chess.com or Lichess player (or a Lichess game link), and "Review this game" reviews whatever is on the board, without an account. These reviews are computed and cached in the browser.
   - **Opening explorer**: the analysis board shows how often each move is played and how those games ended, from the Lichess opening explorer, next to the engine evaluation. The Masters database works as is. The Lichess players database needs `LICHESS_TOKEN` on the API: a Lichess personal token with no scopes.
   - **Server engines** (optional): `apps/engine` runs native Stockfish 19 (about twice as fast as the WASM build). When the API knows it (`ENGINE_HOST`), reviews of logged-in users send positions to the server's engines and the browser's at the same time; if the server's engines fail, the browser finishes alone. Stockfish processes start only when a review sends work and stop after a minute without any, so an idle engine pod uses no CPU.
-- Coming next: background analysis on the server, profile insights, opening drills.
+- Training (done): a Training page with four trainers. Progress is stored per account with spaced repetition (a simple SM-2: what you get wrong comes back in minutes, what you know comes back after 1, 3, 8… days).
+  - **Openings**: pick any opening or variation from the Lichess opening dataset and a side. You play your side's moves; the trainer plays the other side through every named line of it, new lines shortest first. A wrong move shows the right one; another book move is accepted as "also theory". The analysis board links to it ("Train").
+  - **Traps**: 21 classic opening traps (Légal's mate, Elephant trap, Fishing Pole, …) with explanations in English and Russian. Learn mode steps through the line, practice mode has you set the trap. Every line was checked with Stockfish: the marked move is the real blunder and the end is winning.
+  - **Puzzles**: tactics from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0), filtered by opening, near your puzzle rating (Elo, only the first try counts). Import them with `cli import-puzzles` (below).
+  - **My mistakes**: positions from your reviewed games where you made a mistake, blunder or miss. Find a better move; a move other than the engine's choice counts if Stockfish (in the browser) finds it nearly as good.
+- Coming next: background analysis on the server, profile insights.
 
 ## Development
 
@@ -35,6 +40,12 @@ pnpm test        # all tests (API tests use a separate chess_test database)
 pnpm typecheck
 pnpm build
 pnpm --filter @chess/api db:generate      # after changing apps/api/src/db/schema.ts
+```
+
+Puzzles: `import-puzzles` downloads the Lichess puzzle database (~250 MB, `.csv.zst`) and keeps the opening-phase puzzles with opening tags that are popular and well rated (see `--help` for the filters). A local `.csv` or `.csv.zst` file works too. Running it again only adds or updates puzzles.
+
+```bash
+pnpm --filter @chess/api cli import-puzzles               # or: … import-puzzles ./lichess_db_puzzle.csv.zst
 ```
 
 Server engines in development: start the engine service with a Stockfish binary, then the API pointed at it.
@@ -63,7 +74,8 @@ The Vite dev and preview servers and the production nginx send them. Without the
 apps/web/         React + Vite frontend (Dockerfile: nginx with the built app + Stockfish)
 apps/api/         Fastify API, Drizzle ORM + Postgres (Dockerfile: API + migrate + admin CLI)
 apps/engine/      Engine service for reviews (Dockerfile: Node + official Stockfish 19 Linux binary)
-packages/shared/  API types, UCI parsing, win% / accuracy / move classification, opening book
+packages/shared/  API types, UCI parsing, win% / accuracy / move classification, opening book,
+                  opening lines and traps for the trainer, spaced repetition
 ```
 
 ## Deployment

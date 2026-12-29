@@ -23,7 +23,8 @@ import { NavButtons } from '../board/NavButtons';
 import { OpeningName } from '../../components/OpeningName';
 import { useOpeningBook } from '../../lib/openings';
 import { saveReviewSubject, subjectFromBoard } from '../../lib/boardReview';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import { useAuth } from '../../lib/auth';
 
 const NO_LINES: EngineLine[] = [];
 
@@ -100,6 +101,7 @@ export function AnalysisPage() {
 
   // Opening name and book moves for the moves on the board.
   const book = useOpeningBook();
+  const loggedIn = useAuth((s) => !!s.user);
   const openings = useMemo(
     () => (book ? book.classify([game.startFen, ...game.plies.map((p) => p.fen)]) : null),
     [book, game.startFen, game.plies],
@@ -180,6 +182,15 @@ export function AnalysisPage() {
               atStart={game.cursor === 0}
               bare
             />
+            {loggedIn && openings?.openingAt[game.cursor] && (
+              <Link
+                to={`/training/openings?deck=${encodeURIComponent(openings.openingAt[game.cursor]!.name)}`}
+                title={t('training.trainThis')}
+                className="shrink-0 rounded-md bg-neutral-700 px-2.5 py-1 text-xs font-semibold hover:bg-neutral-600"
+              >
+                🎯 {t('training.trainShort')}
+              </Link>
+            )}
             {game.plies.length >= 2 && (
               <button
                 type="button"

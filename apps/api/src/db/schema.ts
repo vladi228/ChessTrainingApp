@@ -1,4 +1,4 @@
-import { CLASSIFICATIONS, type Score } from '@chess/shared';
+import { CLASSIFICATIONS, PUZZLE_START_RATING, type Score, TRAINING_KINDS } from '@chess/shared';
 import {
   boolean,
   index,
@@ -23,6 +23,7 @@ export const users = pgTable('users', {
   isAdmin: boolean('is_admin').notNull().default(false),
   chesscomUsername: text('chesscom_username'),
   language: text('language', { enum: ['en', 'ru'] }).notNull().default('en'),
+  puzzleRating: integer('puzzle_rating').notNull().default(PUZZLE_START_RATING),
   createdAt: createdAt(),
 });
 
@@ -147,7 +148,77 @@ export const analysisMoves = pgTable(
   (t) => [primaryKey({ columns: [t.gameId, t.ply] })],
 );
 
+/**
+ * Spaced-repetition cards: one per opening line, trap or own mistake a user has trained, per side.
+ * `deck` groups them (the opening's name, or "traps" / "mistakes").
+ */
+export const trainingCards = pgTable(
+  'training_cards',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: TRAINING_KINDS }).notNull(),
+    deck: text('deck').notNull(),
+    key: text('key').notNull(),
+    color: text('color', { enum: ['white', 'black'] }).notNull(),
+    intervalDays: real('interval_days').notNull(),
+    ease: real('ease').notNull(),
+    reps: integer('reps').notNull(),
+    lapses: integer('lapses').notNull(),
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+    lastResult: boolean('last_result'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.key, t.color] }), index('training_cards_deck_idx').on(t.userId, t.kind, t.deck)],
+);
+
+/** Puzzles from the Lichess puzzle database (CC0), imported with the CLI. */
+export const puzzles = pgTable(
+  'puzzles',
+  {
+    id: text('id').primaryKey(),
+    fen: text('fen').notNull(),
+    /** UCI, space-separated: the opponent's move, then the solution. */
+    moves: text('moves').notNull(),
+    rating: integer('rating').notNull(),
+    ratingDeviation: integer('rating_deviation').notNull(),
+    popularity: integer('popularity').notNull(),
+    plays: integer('plays').notNull(),
+    themes: text('themes').array().notNull(),
+    openingTags: text('opening_tags').array().notNull(),
+    /** The first opening tag, e.g. "Sicilian_Defense". */
+    family: text('family').notNull(),
+    gameUrl: text('game_url'),
+  },
+  (t) => [
+    index('puzzles_family_rating_idx').on(t.family, t.rating),
+    index('puzzles_rating_idx').on(t.rating),
+    index('puzzles_opening_tags_idx').using('gin', t.openingTags),
+  ],
+);
+
+/** First try of each puzzle per user (only that one changes the rating). */
+export const puzzleAttempts = pgTable(
+  'puzzle_attempts',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    puzzleId: text('puzzle_id')
+      .notNull()
+      .references(() => puzzles.id, { onDelete: 'cascade' }),
+    solved: boolean('solved').notNull(),
+    ratingChange: integer('rating_change').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.puzzleId] })],
+);
+
 export type User = typeof users.$inferSelect;
 export type GameRow = typeof games.$inferSelect;
 export type NewGame = typeof games.$inferInsert;
 export type InviteRow = typeof invites.$inferSelect;
+export type TrainingCardRow = typeof trainingCards.$inferSelect;
+export type PuzzleRow = typeof puzzles.$inferSelect;
