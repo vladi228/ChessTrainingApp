@@ -198,6 +198,8 @@
       "whyTitle": "What {{move}} allows",
       "close": "Back to the game (Esc)",
       "stepHint": "Step through it with ← → or the buttons below the board.",
+      "next": "Next move",
+      "whole": "Whole line",
       "mate_one": "Leads to mate in {{count}}.",
       "mate_other": "Leads to mate in {{count}}.",
       "loses_one": "Loses {{count}} pawn of material.",

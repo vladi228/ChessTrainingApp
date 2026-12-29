@@ -81,7 +81,6 @@ function formatClock(ms: number) {
 
 /** Moves of a line shown on the board (best line, or what a mistake allows). */
 const SHOWN_LINE = 8;
-const LINE_STEP_MS = 900;
 /** Moves that get a "Show best move" button, and those that also get "Why is it bad?". */
 const SHOW_BEST: ReadonlySet<Classification> = new Set(['excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder']);
 const SHOW_WHY: ReadonlySet<Classification> = new Set(['inaccuracy', 'mistake', 'blunder']);
@@ -99,7 +98,8 @@ interface LinePreview {
   score: Score | null;
   /** E.g. "loses 3 pawns of material" for a mistake's refutation. */
   note: string | null;
-  playing: boolean;
+  /** Moves of the line shown so far: it opens with one, the player asks for more. */
+  revealed: number;
 }
 
 /** Material of White minus Black, in pawns. */
@@ -208,21 +208,14 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
     [plyCount, closeLine],
   );
 
-  /** Steps through the shown line (stops its automatic playback). */
-  const stepLine = useCallback((to: (step: number, last: number) => number) => {
-    setPreview((p) => (p ? { ...p, playing: false, step: Math.max(0, Math.min(p.fens.length - 1, to(p.step, p.fens.length - 1))) } : p));
+  /** Steps through the shown line; stepping past the moves shown so far shows the next one. */
+  const stepLine = useCallback((to: (step: number, last: number, revealed: number) => number) => {
+    setPreview((p) => {
+      if (!p) return p;
+      const step = Math.max(0, Math.min(p.fens.length - 1, to(p.step, p.fens.length - 1, p.revealed)));
+      return { ...p, step, revealed: Math.max(p.revealed, step) };
+    });
   }, []);
-
-  // A line plays by itself once, move by move, when it is opened.
-  useEffect(() => {
-    if (!preview?.playing) return;
-    if (preview.step >= preview.fens.length - 1) {
-      setPreview((p) => (p ? { ...p, playing: false } : p));
-      return;
-    }
-    const timer = setTimeout(() => setPreview((p) => (p?.playing ? { ...p, step: p.step + 1 } : p)), preview.step === 0 ? 300 : LINE_STEP_MS);
-    return () => clearTimeout(timer);
-  }, [preview]);
 
   const nav = preview
     ? {
@@ -374,7 +367,8 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
           if (lost >= 1) note = t('review.line.loses', { count: lost });
         }
       }
-      setPreview({ kind, ...played, step: 0, score: kind === 'best' ? (scores[cursor - 1] ?? null) : (scores[cursor] ?? null), note, playing: true });
+      const first = Math.min(1, played.ucis.length);
+      setPreview({ kind, ...played, step: first, revealed: first, score: kind === 'best' ? (scores[cursor - 1] ?? null) : (scores[cursor] ?? null), note });
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) setError(t('review.line.failed'));
     } finally {
@@ -463,7 +457,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
                 </button>
               </div>
               <div className="flex h-5 min-w-0 items-center gap-1 overflow-hidden pl-8 text-xs whitespace-nowrap">
-                {preview.sans.map((san, k) => (
+                {preview.sans.slice(0, preview.revealed).map((san, k) => (
                   <button
                     key={k}
                     type="button"
@@ -475,7 +469,29 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
                   </button>
                 ))}
               </div>
-              <div className="h-4 truncate pl-8 text-xs text-neutral-400">{preview.note ?? t('review.line.stepHint')}</div>
+              <div className="flex h-5 min-w-0 items-center gap-2 pl-8 text-xs">
+                <span className="min-w-0 flex-1 truncate text-neutral-400">
+                  {preview.note ?? (preview.revealed >= preview.ucis.length ? t('review.line.stepHint') : '')}
+                </span>
+                {preview.revealed < preview.ucis.length && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => stepLine((_, __, revealed) => revealed + 1)}
+                      className="shrink-0 rounded bg-neutral-700 px-2 py-0.5 font-semibold hover:bg-neutral-600"
+                    >
+                      {t('review.line.next')} ›
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepLine((_, last) => last)}
+                      className="shrink-0 rounded bg-neutral-700 px-2 py-0.5 font-semibold hover:bg-neutral-600"
+                    >
+                      {t('review.line.whole')} »
+                    </button>
+                  </>
+                )}
+              </div>
             </>
           ) : current ? (
             <>
