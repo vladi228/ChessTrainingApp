@@ -20,6 +20,12 @@ import { useOpeningBook } from '../../lib/openings';
 import { useSettings } from '../../lib/settings';
 import { useGame } from './gameStore';
 
+/** ".../games/2026/12" during December 2026 (UTC, like Chess.com's archives). */
+function isCurrentMonth(archiveUrl: string): boolean {
+  const now = new Date();
+  return archiveUrl.endsWith(`/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`);
+}
+
 /** Where to continue when "Load older games" is pressed. */
 type Cursor = { source: 'chesscom'; archives: string[]; next: number } | { source: 'lichess'; until: number } | null;
 
@@ -37,6 +43,8 @@ export function OnlineGames({ source }: { source: OnlineSource }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
+  /** When Chess.com last rebuilt the player's current month (newer games aren't in it yet). */
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // The account loads after the page: fill in your own Chess.com username if nothing was typed yet.
@@ -69,7 +77,9 @@ export function OnlineGames({ source }: { source: OnlineSource }) {
     const found: OnlineGame[] = [];
     let next = from;
     while (next < archives.length && found.length === 0 && next - from < 3) {
-      found.push(...(await chesscomMonth(archives[next]!, viaServer, signal)));
+      const month = await chesscomMonth(archives[next]!, viaServer, signal);
+      if (next === 0 && isCurrentMonth(archives[0]!)) setUpdatedAt(month.updatedAt);
+      found.push(...month.games);
       next++;
     }
     setGames((prev) => [...prev, ...found]);
@@ -104,6 +114,7 @@ export function OnlineGames({ source }: { source: OnlineSource }) {
     setGames([]);
     setCursor(null);
     setSearched('');
+    setUpdatedAt(null);
 
     // A pasted game link loads that game directly.
     const lichessId = parseLichessGameId(input);
@@ -210,6 +221,11 @@ export function OnlineGames({ source }: { source: OnlineSource }) {
         </ul>
       )}
 
+      {updatedAt && !loading && (
+        <p className="text-[11px] text-neutral-500">
+          {t('online.chesscomUpdated', { minutes: Math.max(0, Math.round((Date.now() - updatedAt) / 60_000)) })}
+        </p>
+      )}
       {loading && <p className="text-xs text-neutral-400">{t('online.loading')}</p>}
       {cursor && !loading && (
         <button type="button" onClick={more} className="justify-self-center text-xs text-emerald-400 hover:underline">

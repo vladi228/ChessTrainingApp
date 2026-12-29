@@ -129,14 +129,26 @@ export async function chesscomArchives(username: string, viaServer: boolean, sig
   return [...archives].reverse();
 }
 
-/** Games of one Chess.com monthly archive, newest first. */
-export async function chesscomMonth(archiveUrl: string, viaServer: boolean, signal?: AbortSignal, fetchFn: Fetch = fetch): Promise<OnlineGame[]> {
+/**
+ * Games of one Chess.com monthly archive, newest first, and when Chess.com last rebuilt it (ms):
+ * it does that only now and then (seen: every half hour), so a game that just ended may not be in it yet.
+ */
+export async function chesscomMonth(
+  archiveUrl: string,
+  viaServer: boolean,
+  signal?: AbortSignal,
+  fetchFn: Fetch = fetch,
+): Promise<{ games: OnlineGame[]; updatedAt: number | null }> {
   const res = await chesscomRequest(archiveUrl, viaServer, signal, fetchFn);
   const { games } = (await res.json()) as { games: ChesscomGame[] };
-  return games
-    .map(fromChesscom)
-    .filter((g): g is OnlineGame => g !== null)
-    .sort((a, b) => b.playedAt - a.playedAt);
+  const updatedAt = Date.parse(res.headers.get('last-modified') ?? '');
+  return {
+    games: games
+      .map(fromChesscom)
+      .filter((g): g is OnlineGame => g !== null)
+      .sort((a, b) => b.playedAt - a.playedAt),
+    updatedAt: Number.isFinite(updatedAt) ? updatedAt : null,
+  };
 }
 
 // ---- Lichess ----------------------------------------------------------------

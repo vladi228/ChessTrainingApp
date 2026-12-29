@@ -9,13 +9,20 @@ import { type ChesscomGame, gameFromChesscom } from './parse';
 type RunStatus = Pick<ImportStatus, 'state' | 'monthsTotal' | 'monthsDone' | 'imported' | 'error'>;
 const IDLE: RunStatus = { state: 'idle', monthsTotal: 0, monthsDone: 0, imported: 0, error: null };
 
-/** A month is complete once it's over: e.g. ".../games/2026/11" during December 2026. */
-export function isPastMonth(archiveUrl: string, now = new Date()): boolean {
+/**
+ * Days after a month ends before its archive counts as final. Chess.com's API serves cached
+ * copies (its docs: refreshed at most every 12–24 hours), so right after the month ends the
+ * archive can still miss the last games; fetched again within these days, it gets them.
+ */
+export const ARCHIVE_SETTLE_DAYS = 3;
+
+/** A month's archive is final (never fetched again) once the month has been over for a few days. */
+export function isSettledMonth(archiveUrl: string, now = new Date()): boolean {
   const m = /\/(\d{4})\/(\d{2})$/.exec(archiveUrl);
   if (!m) return false;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  return year < now.getUTCFullYear() || (year === now.getUTCFullYear() && month < now.getUTCMonth() + 1);
+  // Date.UTC with month = MM (1-based) is the first day of the next month.
+  const monthEnd = Date.UTC(Number(m[1]), Number(m[2]), 1);
+  return now.getTime() >= monthEnd + ARCHIVE_SETTLE_DAYS * 86_400_000;
 }
 
 /**
@@ -78,7 +85,7 @@ export class ChesscomImporter {
             .returning({ id: games.id });
           run.imported += inserted.length;
         }
-        const complete = isPastMonth(url);
+        const complete = isSettledMonth(url);
         await this.db
           .insert(chesscomArchives)
           .values({ userId, url, complete })

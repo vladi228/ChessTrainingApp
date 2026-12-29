@@ -97,7 +97,11 @@ function ImportCard({ onImported }: { onImported: () => void }) {
           {t('games.progress', { done: status.monthsDone, total: status.monthsTotal, count: status.imported })}
         </div>
       )}
-      {status?.state === 'done' && <p className="mt-2 text-xs text-emerald-400">{t('games.importDone', { count: status.imported })}</p>}
+      {status?.state === 'done' && (
+        <p className="mt-2 text-xs text-emerald-400">
+          {t('games.importDone', { count: status.imported })} <span className="text-neutral-500">{t('games.delayHint')}</span>
+        </p>
+      )}
       {status?.state === 'error' && status.error && (
         <div className="mt-3">
           <Alert kind="error">{t(`games.errors.${status.error}`)}</Alert>

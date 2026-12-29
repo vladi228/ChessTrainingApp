@@ -122,10 +122,17 @@ describe('Chess.com', () => {
       });
     });
     expect(await chesscomArchives(' PlayerA ', false, undefined, fetchFn)).toEqual(['https://a/2026/12', 'https://a/2026/11']);
-    const games = await chesscomMonth('https://a/2026/12', false, undefined, fetchFn);
+    const { games, updatedAt } = await chesscomMonth('https://a/2026/12', false, undefined, fetchFn);
+    expect(updatedAt).toBeNull(); // no Last-Modified header
     expect(games.map((g) => g.id)).toEqual(['2', '1']);
     expect(games[0]).toMatchObject({ result: '1/2-1/2', speed: 'bullet' });
     expect(outcomeFor(games[1]!, 'playera')).toBe('win');
+  });
+
+  it("reads when Chess.com last rebuilt the month (its own date format)", async () => {
+    const fetchFn = fakeFetch(() => new Response(JSON.stringify({ games: [] }), { headers: { 'last-modified': 'Tuesday, 29-Dec-2026 18:30:23 GMT+0000' } }));
+    const { updatedAt } = await chesscomMonth('https://a/2026/12', false, undefined, fetchFn);
+    expect(new Date(updatedAt!).toISOString()).toBe('2026-12-29T18:30:23.000Z');
   });
 });
 

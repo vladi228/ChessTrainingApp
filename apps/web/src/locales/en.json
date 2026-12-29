@@ -183,7 +183,8 @@
     },
     "empty": "No games yet.",
     "notAnalyzed": "—",
-    "range": "{{from}}–{{to}} of {{total}}"
+    "range": "{{from}}–{{to}} of {{total}}",
+    "delayHint": "Chess.com's API updates with a delay, so a game that just ended can take a while to show up: if one is missing, fetch again later."
   },
   "openings": {
     "book": "Book",
@@ -289,7 +290,8 @@
       "chesscom_link": "Chess.com game links can't be loaded directly. Search for the player's username instead.",
       "bad_pgn": "This game can't be loaded.",
       "chesscom_blocked": "Chess.com blocked the request from your browser. Log in to load Chess.com games through this server, or use Lichess."
-    }
+    },
+    "chesscomUpdated": "Chess.com last updated this list {{minutes}} min ago. It only does so now and then (roughly every half hour), so a game that just ended may take a while to appear here."
   },
   "explorer": {
     "title": "Opening explorer",

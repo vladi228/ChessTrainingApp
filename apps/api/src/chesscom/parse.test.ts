@@ -2,7 +2,7 @@ import { OpeningBook } from '@chess/shared';
 import openingData from '@chess/shared/openings-data';
 import { describe, expect, it } from 'vitest';
 import { makeGame } from '../../test/chesscom-fixtures';
-import { isPastMonth } from './importer';
+import { isSettledMonth } from './importer';
 import { gameFromChesscom } from './parse';
 
 const book = new OpeningBook(openingData);
@@ -39,11 +39,17 @@ describe('gameFromChesscom', () => {
   });
 });
 
-describe('isPastMonth', () => {
-  const now = new Date('2026-12-15T12:00:00Z');
-  it('compares with the current UTC month', () => {
-    expect(isPastMonth('https://api.chess.com/pub/player/x/games/2026/11', now)).toBe(true);
-    expect(isPastMonth('https://api.chess.com/pub/player/x/games/2025/12', now)).toBe(true);
-    expect(isPastMonth('https://api.chess.com/pub/player/x/games/2026/12', now)).toBe(false);
+describe('isSettledMonth', () => {
+  const url = (m: string) => `https://api.chess.com/pub/player/x/games/${m}`;
+  it('is final only once the month has been over for 3 days', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    expect(isSettledMonth(url('2026/11'), now)).toBe(true);
+    expect(isSettledMonth(url('2025/12'), now)).toBe(true);
+    expect(isSettledMonth(url('2026/12'), now)).toBe(false);
+    // Right after the month ends, Chess.com's copy may still miss its last games.
+    expect(isSettledMonth(url('2026/11'), new Date('2026-12-01T00:10:00Z'))).toBe(false);
+    expect(isSettledMonth(url('2026/11'), new Date('2026-12-03T23:59:00Z'))).toBe(false);
+    expect(isSettledMonth(url('2026/11'), new Date('2026-12-04T00:00:00Z'))).toBe(true);
+    expect(isSettledMonth(url('2026/12'), new Date('2027-01-05T00:00:00Z'))).toBe(true);
   });
 });

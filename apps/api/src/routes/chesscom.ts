@@ -1,8 +1,9 @@
 import { CHESSCOM_USERNAME_PATTERN } from '@chess/shared';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { requireUser } from '../app';
-import { CHESSCOM_API, ChesscomError, chesscomGet } from '../chesscom/client';
+import { CHESSCOM_API, ChesscomError, chesscomGetWithHeaders } from '../chesscom/client';
+import { isSettledMonth } from '../chesscom/importer';
 import { ApiError } from '../lib/errors';
 
 const Username = z.string().regex(CHESSCOM_USERNAME_PATTERN);
@@ -20,9 +21,13 @@ export const chesscomRoutes: FastifyPluginAsync<{ fetchFn: typeof fetch }> = asy
   });
   const limit = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 
-  const pass = async <T>(url: string): Promise<T> => {
+  const pass = async <T>(url: string, reply: FastifyReply): Promise<T> => {
     try {
-      return await chesscomGet<T>(url, fetchFn, 1000);
+      const { data, headers } = await chesscomGetWithHeaders<T>(url, fetchFn, 1000);
+      // When Chess.com last rebuilt the list: the page tells the user how fresh it is.
+      const modified = Date.parse(headers.get('last-modified') ?? '');
+      if (Number.isFinite(modified)) reply.header('last-modified', new Date(modified).toUTCString());
+      return data;
     } catch (err) {
       if (err instanceof ChesscomError && err.code === 'chesscom_user_not_found') throw new ApiError(404, 'not_found');
       if (err instanceof ChesscomError && err.code === 'chesscom_rate_limited') throw new ApiError(429, 'rate_limited');
@@ -32,16 +37,14 @@ export const chesscomRoutes: FastifyPluginAsync<{ fetchFn: typeof fetch }> = asy
 
   app.get('/player/:username/games/archives', { config: limit }, async (req, reply) => {
     const { username } = ArchivesParams.parse(req.params);
-    reply.header('cache-control', 'private, max-age=300');
-    return pass(`${CHESSCOM_API}/${username.toLowerCase()}/games/archives`);
+    reply.header('cache-control', 'private, max-age=60');
+    return pass(`${CHESSCOM_API}/${username.toLowerCase()}/games/archives`, reply);
   });
 
   app.get('/player/:username/games/:year/:month', { config: limit }, async (req, reply) => {
     const { username, year, month } = MonthParams.parse(req.params);
-    const now = new Date();
-    const past = Number(year) * 12 + Number(month) < now.getUTCFullYear() * 12 + now.getUTCMonth() + 1;
-    // Finished months never change.
-    reply.header('cache-control', past ? 'private, max-age=86400' : 'private, max-age=60');
-    return pass(`${CHESSCOM_API}/${username.toLowerCase()}/games/${year}/${month}`);
+    // Months that are over (and settled on Chess.com's side) never change.
+    reply.header('cache-control', isSettledMonth(`/${year}/${month}`) ? 'private, max-age=86400' : 'private, max-age=60');
+    return pass(`${CHESSCOM_API}/${username.toLowerCase()}/games/${year}/${month}`, reply);
   });
 };
