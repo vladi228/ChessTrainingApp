@@ -20,6 +20,7 @@ import { errorCode } from '../../lib/api';
 import { useOpeningBook } from '../../lib/openings';
 import { cardMap, fetchCards, fetchDecks, type OpeningLines, resetDeck, saveResult, useOpeningLines } from '../../lib/training';
 import { Counters, FeedbackLine, MoveTrail, NextReview, Panel, SideBadge } from './parts';
+import { OpeningPage } from './OpeningPage';
 import { TrainerBoard, TrainerLayout, uciShape } from './TrainerBoard';
 import { replayLine, useLineDrill } from './useLineDrill';
 
@@ -58,14 +59,23 @@ export function OpeningsTab() {
 
   if (!data) return <p className="text-sm text-neutral-400">{t('training.loading')}</p>;
   if (deck && data.catalog.some((d) => d.name === deck)) {
-    // Without a side (e.g. from the analysis board), the side that plays the opening.
-    const side = isSide(color) ? color : defaultDeckColor(data.lines, deck);
-    return <OpeningDrill key={`${deck}|${side}`} data={data} deck={deck} color={side} onExit={() => setParams({})} />;
+    // With a side: the drill. Without (the list, the analysis board): the opening's own page.
+    if (isSide(color)) return <OpeningDrill key={`${deck}|${color}`} data={data} deck={deck} color={color} onExit={() => setParams({ deck })} />;
+    return (
+      <OpeningPage
+        key={deck}
+        data={data}
+        deck={deck}
+        onOpen={(name) => setParams({ deck: name })}
+        onTrain={(side) => setParams({ deck, color: side })}
+        onBack={() => setParams({})}
+      />
+    );
   }
-  return <OpeningPicker data={data} onPick={(name, side) => setParams({ deck: name, color: side })} />;
+  return <OpeningPicker data={data} onOpen={(name) => setParams({ deck: name })} onPick={(name, side) => setParams({ deck: name, color: side })} />;
 }
 
-function OpeningPicker({ data, onPick }: { data: OpeningLines; onPick: (deck: string, color: Side) => void }) {
+function OpeningPicker({ data, onOpen, onPick }: { data: OpeningLines; onOpen: (deck: string) => void; onPick: (deck: string, color: Side) => void }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [decks, setDecks] = useState<TrainingDeck[] | null>(null);
@@ -106,7 +116,7 @@ function OpeningPicker({ data, onPick }: { data: OpeningLines; onPick: (deck: st
             return (
               <li key={d.name} className="flex items-center gap-2 py-1.5">
                 <span className="w-9 shrink-0 font-mono text-xs text-neutral-400">{d.eco}</span>
-                <button type="button" className="min-w-0 flex-1 truncate text-left text-sm hover:text-emerald-300" onClick={() => onPick(d.name, side)}>
+                <button type="button" className="min-w-0 flex-1 truncate text-left text-sm hover:text-emerald-300" onClick={() => onOpen(d.name)}>
                   {d.name}
                 </button>
                 <span className="shrink-0 text-xs text-neutral-500">{t('training.openings.lines', { count: d.lines })}</span>

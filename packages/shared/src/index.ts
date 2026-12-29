@@ -8,3 +8,4 @@ export * from './uci';
 export * from './engine';
 export * from './training';
 export * from './traps';
+export * from './openingIdeas';

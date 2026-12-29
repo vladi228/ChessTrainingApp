@@ -444,6 +444,30 @@
       "finish": "Finish"
     },
     "trainThis": "Train this opening",
-    "trainShort": "Train"
+    "trainShort": "Train",
+    "opening": {
+      "all": "All openings",
+      "train": "Train",
+      "progress": "{{learned}} of {{total}} lines learned · {{due}} due",
+      "explore": "Explore",
+      "position": "Position",
+      "startPosition": "Starting position",
+      "exploreHint": "Play any move on the board, or pick a book move (grey ones leave this opening):",
+      "outOfBook": "Out of book: no named lines go on from here. Keep playing, or go back.",
+      "undo": "Back",
+      "toStart": "To start",
+      "flip": "Flip",
+      "openInAnalysis": "Open in analysis",
+      "ideas": "Main ideas",
+      "ideasFrom": "From {{name}}:",
+      "noIdeas": "No notes for this opening yet. Try its lines on the board, its variations and traps.",
+      "traps": "Traps",
+      "noTraps": "No trap from the collection happens in this opening.",
+      "puzzles_one": "{{count}} puzzle from {{name}}",
+      "puzzles_other": "{{count}} puzzles from {{name}}",
+      "noPuzzles": "No puzzles from this opening yet.",
+      "variations": "Variations",
+      "noVariations": "No named variations below this one."
+    }
   }
 }
