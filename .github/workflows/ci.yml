@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        part: [web, api]
+        part: [web, api, engine]
     steps:
       - uses: actions/checkout@v7.0.1
       # Pull requests only: on main, images.yml builds and pushes the images.

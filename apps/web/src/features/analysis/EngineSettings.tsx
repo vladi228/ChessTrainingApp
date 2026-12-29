@@ -77,6 +77,14 @@ export function EngineSettings() {
           <input type="checkbox" checked={s.showArrows} onChange={(e) => s.update({ showArrows: e.target.checked })} />
           {t('settings.arrows')}
         </label>
+
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={s.serverEngines} onChange={(e) => s.update({ serverEngines: e.target.checked })} />
+          <span>
+            {t('settings.serverEngines')}
+            <span className="block text-xs text-neutral-400">{t('settings.serverEnginesHint')}</span>
+          </span>
+        </label>
       </div>
     </details>
   );

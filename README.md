@@ -12,6 +12,7 @@ Chess analysis and opening trainer that runs Stockfish 19 (full NNUE, multi-thre
   - **Openings**: names are shown on the games list, the review page and the analysis board, from the [Lichess opening dataset](packages/shared/data/openings/README.md).
   - **Any game**: the analysis board loads games of any Chess.com or Lichess player (or a Lichess game link), and "Review this game" reviews whatever is on the board, without an account. These reviews are computed and cached in the browser.
   - **Opening explorer**: the analysis board shows how often each move is played and how those games ended, from the Lichess opening explorer, next to the engine evaluation. The Masters database works as is. The Lichess players database needs `LICHESS_TOKEN` on the API: a Lichess personal token with no scopes.
+  - **Server engines** (optional): `apps/engine` runs native Stockfish 19 (about twice as fast as the WASM build). When the API knows it (`ENGINE_HOST`), reviews of logged-in users send positions to the server's engines and the browser's at the same time; if the server's engines fail, the browser finishes alone. Stockfish processes start only when a review sends work and stop after a minute without any, so an idle engine pod uses no CPU.
 - Coming next: background analysis on the server, profile insights, opening drills.
 
 ## Development
@@ -36,6 +37,13 @@ pnpm build
 pnpm --filter @chess/api db:generate      # after changing apps/api/src/db/schema.ts
 ```
 
+Server engines in development: start the engine service with a Stockfish binary, then the API pointed at it.
+
+```bash
+STOCKFISH_PATH=/path/to/stockfish pnpm --filter @chess/engine dev   # engine on :3100
+ENGINE_HOST=127.0.0.1 pnpm --filter @chess/api dev
+```
+
 `pnpm dev` and `pnpm build` copy the Stockfish WASM files (~200 MB) from `node_modules/stockfish` into `apps/web/public/engine/`. These files are git-ignored.
 
 ### Cross-origin isolation
@@ -54,12 +62,13 @@ The Vite dev and preview servers and the production nginx send them. Without the
 ```
 apps/web/         React + Vite frontend (Dockerfile: nginx with the built app + Stockfish)
 apps/api/         Fastify API, Drizzle ORM + Postgres (Dockerfile: API + migrate + admin CLI)
+apps/engine/      Engine service for reviews (Dockerfile: Node + official Stockfish 19 Linux binary)
 packages/shared/  API types, UCI parsing, win% / accuracy / move classification, opening book
 ```
 
 ## Deployment
 
-GitHub Actions builds `ghcr.io/vladi228/chess-web` and `ghcr.io/vladi228/chess-api` on every push to `main`. Kubernetes manifests live in a separate (private) cluster repository.
+GitHub Actions builds `ghcr.io/vladi228/chess-web`, `ghcr.io/vladi228/chess-api` and `ghcr.io/vladi228/chess-engine` on every push to `main`. Kubernetes manifests live in a separate (private) cluster repository.
 
 ## License
 
@@ -70,5 +79,6 @@ GNU General Public License as published by the Free Software Foundation, either 
 License, or (at your option) any later version. See [LICENSE](LICENSE).
 
 It bundles [Stockfish](https://github.com/official-stockfish/Stockfish) (via
-[stockfish.js](https://github.com/nmrugg/stockfish.js)) and Lichess'
+[stockfish.js](https://github.com/nmrugg/stockfish.js) in the web app; the engine image contains the
+official Linux release) and Lichess'
 [chessground](https://github.com/lichess-org/chessground), both GPL-3.0.

@@ -13,7 +13,7 @@ let ipCounter = 0;
 export const nextIp = () => `10.0.${Math.floor(++ipCounter / 250)}.${(ipCounter % 250) + 1}`;
 
 /** Starts the app against the test database; tables are emptied before each test. */
-export function useTestApp(overrides: Partial<Config> = {}, options: Pick<AppOptions, 'chesscomFetch' | 'explorerFetch'> = {}) {
+export function useTestApp(overrides: Partial<Config> = {}, options: Pick<AppOptions, 'chesscomFetch' | 'explorerFetch' | 'engineServers'> = {}) {
   const ctx = {} as { app: FastifyInstance; db: Db };
   let pool: ReturnType<typeof createDb>['pool'];
 
@@ -28,6 +28,7 @@ export function useTestApp(overrides: Partial<Config> = {}, options: Pick<AppOpt
       pingDb: async () => void (await pool.query('select 1')),
       chesscomFetch: options.chesscomFetch ?? (async () => new Response('no network in tests', { status: 503 })),
       explorerFetch: options.explorerFetch ?? (async () => new Response('no network in tests', { status: 503 })),
+      engineServers: options.engineServers ?? null,
     });
   });
   beforeEach(async () => {

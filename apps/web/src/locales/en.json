@@ -40,7 +40,9 @@
     "hash": "Hash memory",
     "lines": "Lines",
     "depth": "Max depth",
-    "arrows": "Show best-move arrows"
+    "arrows": "Show best-move arrows",
+    "serverEngines": "Game reviews: use the server's engines too",
+    "serverEnginesHint": "Faster reviews: the server searches some positions while your browser does the rest."
   },
   "board": {
     "flip": "Flip board",

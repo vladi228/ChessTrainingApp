@@ -53,6 +53,7 @@ export type ApiErrorCode =
   | 'bad_origin'
   | 'upstream_unavailable'
   | 'not_configured'
+  | 'busy'
   | 'internal';
 
 export interface ApiErrorBody {

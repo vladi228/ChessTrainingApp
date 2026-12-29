@@ -1,7 +1,7 @@
 name: images
 
-# Every push to main builds both images and pushes them to GHCR, tagged with the short
-# commit hash (for pinning / rollback) and "latest". No path filter: both images always
+# Every push to main builds all images and pushes them to GHCR, tagged with the short
+# commit hash (for pinning / rollback) and "latest". No path filter: all images always
 # get the same tag, so one tag = one version of the app.
 # Deploying stays manual (cluster repo, localcluster/chess/README.md).
 
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        part: [web, api]
+        part: [web, api, engine]
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Log in to GHCR

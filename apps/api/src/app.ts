@@ -6,6 +6,7 @@ import openingData from '@chess/shared/openings-data';
 import { ZodError } from 'zod';
 import { SESSION_COOKIE, validateSession } from './auth/session';
 import { ChesscomImporter } from './chesscom/importer';
+import { EngineServers } from './engine/servers';
 import type { Config } from './config';
 import type { Db } from './db';
 import type { User } from './db/schema';
@@ -13,6 +14,7 @@ import { ApiError } from './lib/errors';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { chesscomRoutes } from './routes/chesscom';
+import { engineRoutes } from './routes/engine';
 import { explorerRoutes } from './routes/explorer';
 import { gamesRoutes } from './routes/games';
 import { healthRoutes } from './routes/health';
@@ -42,9 +44,11 @@ export interface AppOptions {
   chesscomFetch?: typeof fetch;
   /** Replaces fetch for Lichess explorer requests (tests). */
   explorerFetch?: typeof fetch;
+  /** Replaces the engine service's pods (tests). */
+  engineServers?: EngineServers | null;
 }
 
-export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetch }: AppOptions) {
+export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetch, engineServers }: AppOptions) {
   const app = Fastify({
     logger: config.NODE_ENV === 'test' ? false : { level: config.LOG_LEVEL, redact: ['req.headers.cookie'] },
     trustProxy: config.TRUST_PROXY,
@@ -118,6 +122,8 @@ export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetc
       await api.register(gamesRoutes, { prefix: '/games', importer, book });
       await api.register(chesscomRoutes, { prefix: '/chesscom', fetchFn: chesscomFetch ?? fetch });
       await api.register(explorerRoutes, { prefix: '/explorer', token: config.LICHESS_TOKEN, fetchFn: explorerFetch ?? fetch });
+      const servers = engineServers !== undefined ? engineServers : config.ENGINE_HOST ? new EngineServers(config.ENGINE_HOST, config.ENGINE_PORT) : null;
+      await api.register(engineRoutes, { prefix: '/engine', servers });
     },
     { prefix: '/api' },
   );

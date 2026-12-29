@@ -15,6 +15,8 @@ export interface Settings {
   showArrows: boolean;
   /** Depth every position of a game review is searched to. */
   reviewDepth: number;
+  /** Game reviews also use the server's engines, when it has some. */
+  serverEngines: boolean;
   /** Last search in "Load a game" on the analysis board. */
   onlineSource: 'chesscom' | 'lichess';
   onlineUsername: string;
@@ -39,6 +41,7 @@ export const useSettings = create<SettingsStore>()(
       analysisOn: true,
       showArrows: true,
       reviewDepth: 18,
+      serverEngines: true,
       onlineSource: 'chesscom',
       onlineUsername: '',
       explorerDb: 'masters',

@@ -10,8 +10,8 @@ export class ApiError extends Error {
 }
 
 /** JSON fetch against our own API (same origin, session cookie sent automatically). */
-export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
-  const { method = 'GET', body } = options;
+export async function api<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const { method = 'GET', body, signal } = options;
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -19,8 +19,10 @@ export async function api<T>(path: string, options: { method?: string; body?: un
       credentials: 'same-origin',
       headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
     });
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     throw new ApiError(0, 'internal');
   }
   if (res.status === 204) return undefined as T;

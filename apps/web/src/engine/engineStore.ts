@@ -1,8 +1,9 @@
-import { type PositionEval, type Score, toWhitePov, winPercent } from '@chess/shared';
+import { type EngineResult, gameOverResult, type PositionEval, type Score, SearchCollector, toWhitePov, winPercent } from '@chess/shared';
 import { Chess } from 'chess.js';
 import { create } from 'zustand';
 import { type Settings, useSettings } from '../lib/settings';
 import { canUseFlavor, Engine, type EngineFlavor } from './engine';
+import { ServerEngineGone, serverEngineInfo, serverSearch } from './serverEngine';
 
 export interface EngineLine {
   multipv: number;
@@ -216,24 +217,66 @@ async function cloudEval(fen: string, signal: AbortSignal): Promise<{ eval: Posi
   return { eval: { score: toScore(pvs[0]), best, second: pvs[1] ? toScore(pvs[1]) : null }, depth: data.depth };
 }
 
+type History = { startFen: string; moves: string[] };
+
+/** Something that evaluates one position for the review: a browser engine or one of the server's slots. */
+interface Searcher {
+  search: (fen: string, limits: SearchLimits, signal: AbortSignal, searchmoves?: string[], history?: History) => Promise<EngineResult>;
+  server?: boolean;
+  /** A server slot that failed: later passes leave it out. */
+  gone?: boolean;
+}
+
+const localSearcher = (e: Engine): Searcher => ({
+  search: (fen, limits, signal, searchmoves, history) => evaluatePosition(e, fen, limits, signal, searchmoves, history),
+});
+
+const serverSearcher = (): Searcher => ({
+  server: true,
+  search: async (fen, limits, signal, searchmoves, history) =>
+    gameOverResult(fen) ??
+    serverSearch({ fen, depth: limits.depth, movetime: limits.movetime, searchmoves, startFen: history?.startFen, moves: history?.moves }, signal),
+});
+
+/** At most this many positions go to the server at once, however many slots it has. */
+const MAX_SERVER_SLOTS = 8;
+
 /**
- * Runs `work` for every index, on several engines at once. Each engine takes a contiguous run of
- * positions (neighbouring positions share search results in its hash table); an engine that
- * finishes early takes positions from the end of the longest remaining run.
+ * Runs `work` for every index, on several searchers at once. Each takes a contiguous run of
+ * positions (neighbouring positions share search results in an engine's hash table); one that
+ * finishes early takes positions from the end of the longest remaining run. A server slot that
+ * fails (ServerEngineGone) hands its position back and stops; the others finish the work.
  */
-async function runParallel(engines: Engine[], indexes: number[], work: (e: Engine, i: number) => Promise<void>): Promise<void> {
-  const size = Math.ceil(indexes.length / engines.length);
-  const runs = engines.map((_, k) => indexes.slice(k * size, (k + 1) * size));
+async function runParallel<W extends Searcher>(workers: W[], indexes: number[], work: (w: W, i: number) => Promise<void>): Promise<void> {
+  workers = workers.filter((w) => !w.gone);
+  const size = Math.ceil(indexes.length / workers.length);
+  const runs = workers.map((_, k) => indexes.slice(k * size, (k + 1) * size));
+  const retry: number[] = [];
+  let inFlight = 0;
+  let waiting: (() => void)[] = [];
+  const next = (k: number) => retry.shift() ?? runs[k]!.shift() ?? runs.reduce((a, r) => (r.length > a.length ? r : a)).pop();
   await Promise.all(
-    engines.map(async (e, k) => {
+    workers.map(async (w, k) => {
       for (;;) {
-        let i = runs[k]!.shift();
+        const i = next(k);
         if (i === undefined) {
-          const longest = runs.reduce((a, r) => (r.length > a.length ? r : a));
-          i = longest.pop();
-          if (i === undefined) return;
+          if (inFlight === 0) return;
+          // Nothing left to take, but a search still running may fail and come back.
+          await new Promise<void>((resolve) => waiting.push(resolve));
+          continue;
         }
-        await work(e, i);
+        inFlight++;
+        try {
+          await work(w, i);
+        } catch (err) {
+          if (!(err instanceof ServerEngineGone)) throw err;
+          w.gone = true;
+          retry.push(i);
+          return;
+        } finally {
+          inFlight--;
+          for (const wake of waiting.splice(0)) wake();
+        }
       }
     }),
   );
@@ -266,6 +309,8 @@ export async function analyzeGame(
   const settings = useSettings.getState();
   const main = await getEngine(settings.flavor);
   const historyOf = (i: number) => (moves.length === fens.length - 1 ? { startFen: fens[0]!, moves: moves.slice(0, i) } : undefined);
+  // Asked now, answered while the cloud evaluations load.
+  const serverInfo = settings.serverEngines ? serverEngineInfo() : Promise.resolve({ slots: 0, name: null });
 
   const evals: (PositionEval | undefined)[] = new Array(fens.length);
   const depths: number[] = []; // reached by our engines
@@ -289,7 +334,7 @@ export async function analyzeGame(
     tick();
   }
 
-  // 2. Local engines for the rest.
+  // 2. The rest: browser engines and the server's engines side by side.
   const n = reviewParallelism();
   const helpers: Engine[] = [];
   try {
@@ -305,6 +350,12 @@ export async function analyzeGame(
       for (const r of started) if (r.status === 'fulfilled') helpers.push(r.value);
     }
     const engines = [main, ...helpers];
+    const serverSlots = remaining.length > 0 ? Math.min(MAX_SERVER_SLOTS, (await serverInfo).slots) : 0;
+    const searchers: Searcher[] = [...engines.map(localSearcher), ...Array.from({ length: serverSlots }, serverSearcher)];
+    let serverCount = 0; // positions the server searched
+    const countServer = (w: Searcher) => {
+      if (w.server) serverCount++;
+    };
     for (const e of engines) {
       e.setOptions({
         threads: Math.max(1, Math.floor(settings.threads / engines.length)),
@@ -313,11 +364,12 @@ export async function analyzeGame(
       });
     }
 
-    await runParallel(engines, remaining, async (e, i) => {
+    await runParallel(searchers, remaining, async (w, i) => {
       aborted();
       // The position after a book move is still worth a real search if it's the last book position.
       const quick = book[i] === true && book[i + 1] === true;
-      const { depth: reached, ...result } = await evaluatePosition(e, fens[i]!, quick ? BOOK_LIMIT : limits, signal, undefined, historyOf(i));
+      const { depth: reached, ...result } = await w.search(fens[i]!, quick ? BOOK_LIMIT : limits, signal, undefined, historyOf(i));
+      countServer(w);
       evals[i] = result;
       if (reached && !quick) depths.push(reached);
       tick();
@@ -339,9 +391,10 @@ export async function analyzeGame(
       }
     }
     total += recheck.size;
-    await runParallel(engines, [...recheck].sort((a, b) => a - b), async (e, i) => {
+    await runParallel(searchers, [...recheck].sort((a, b) => a - b), async (w, i) => {
       aborted();
-      const { depth: reached, ...result } = await evaluatePosition(e, fens[i]!, deep, signal, undefined, historyOf(i));
+      const { depth: reached, ...result } = await w.search(fens[i]!, deep, signal, undefined, historyOf(i));
+      countServer(w);
       ev[i] = result;
       if (reached) depths.push(reached);
       tick();
@@ -371,8 +424,9 @@ export async function analyzeGame(
     // Typical depth: of our own searches, or of the cloud's when it had every position.
     const reported = (depths.length ? depths : cloudDepths).sort((a, b) => a - b);
     const engines_ = helpers.length ? ` ×${engines.length}` : '';
+    const server = serverCount ? ` + server ×${serverSlots} (${serverCount})` : '';
     const cloud = cloudCount ? ` + Lichess cloud (${cloudCount})` : '';
-    return { evals: ev, engine: `${main.name} · ${main.flavor}${engines_}${cloud}`, depth: reported[reported.length >> 1] ?? depth };
+    return { evals: ev, engine: `${main.name} · ${main.flavor}${engines_}${server}${cloud}`, depth: reported[reported.length >> 1] ?? depth };
   } finally {
     for (const h of helpers) h.terminate();
   }
@@ -384,18 +438,14 @@ function evaluatePosition(
   limits: SearchLimits,
   signal: AbortSignal,
   searchmoves?: string[],
-  history?: { startFen: string; moves: string[] },
-): Promise<PositionEval & { depth: number }> {
+  history?: History,
+): Promise<EngineResult> {
   // Game over: no engine needed (and Stockfish has no move to report).
-  const chess = new Chess(fen);
-  if (chess.isCheckmate()) {
-    // The side to move is mated; a mate score's sign says who wins.
-    return Promise.resolve({ score: { type: 'mate', value: chess.turn() === 'w' ? -1 : 1 }, best: null, second: null, depth: 0 });
-  }
-  if (chess.isStalemate()) return Promise.resolve({ score: { type: 'cp', value: 0 }, best: null, second: null, depth: 0 });
+  const over = gameOverResult(fen);
+  if (over) return Promise.resolve(over);
 
   return new Promise((resolve, reject) => {
-    const last = new Map<number, { score: Score; depth: number; exact: boolean }>();
+    const collector = SearchCollector.forFen(fen);
     const onAbort = () => {
       e.stop();
       reject(new DOMException('Analysis cancelled', 'AbortError'));
@@ -407,17 +457,10 @@ function evaluatePosition(
       movetime: limits.movetime,
       searchmoves,
       history,
-      onInfo: (info, sideToMove) => {
-        if (info.multipv > 2 || !info.score) return;
-        // Prefer exact scores; a bound only replaces an older/shallower result.
-        const prev = last.get(info.multipv);
-        if (info.bound && prev?.exact && prev.depth >= info.depth) return;
-        last.set(info.multipv, { score: toWhitePov(info.score, sideToMove), depth: info.depth, exact: !info.bound });
-      },
+      onInfo: (info) => collector.info(info),
       onDone: (best) => {
         signal.removeEventListener('abort', onAbort);
-        const main = last.get(1);
-        resolve({ score: main?.score ?? { type: 'cp', value: 0 }, best, second: last.get(2)?.score ?? null, depth: main?.depth ?? 0 });
+        resolve(collector.result(best));
       },
     });
   });

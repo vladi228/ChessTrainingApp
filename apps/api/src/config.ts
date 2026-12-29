@@ -24,6 +24,12 @@ const EnvSchema = z
     TRUST_PROXY: flag.default(false),
     /** Lichess personal API token (no scopes needed) for the opening explorer's Lichess database. */
     LICHESS_TOKEN: z.string().min(1).optional(),
+    /**
+     * The engine service (native Stockfish) that helps with game reviews: a host name whose DNS
+     * answer lists every engine pod (Kubernetes headless service). Unset: reviews run in the browser only.
+     */
+    ENGINE_HOST: z.string().min(1).optional(),
+    ENGINE_PORT: z.coerce.number().int().default(3100),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DB_PASSWORD, {
     message: 'DB_PASSWORD is required in production',
