@@ -24,6 +24,8 @@ export interface PositionEval {
   best: string | null;
   /** Score of the engine's second-best move (MultiPV 2), to spot "only moves". */
   second?: Score | null;
+  /** The engine's main line from this position (UCI, starting with `best`), when known. */
+  pv?: string[];
 }
 
 export interface ReviewMoveInput {

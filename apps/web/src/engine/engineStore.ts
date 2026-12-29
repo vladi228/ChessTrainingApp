@@ -1,4 +1,4 @@
-import { type EngineResult, gameOverResult, type PositionEval, type Score, SearchCollector, toWhitePov, winPercent } from '@chess/shared';
+import { type EngineResult, gameOverResult, type PositionEval, PV_LENGTH, type Score, SearchCollector, toWhitePov, winPercent } from '@chess/shared';
 import { Chess } from 'chess.js';
 import { create } from 'zustand';
 import { type Settings, useSettings } from '../lib/settings';
@@ -211,10 +211,27 @@ async function cloudEval(fen: string, signal: AbortSignal): Promise<{ eval: Posi
   const pvs = data.pvs ?? [];
   if (!pvs[0] || !data.depth) return null;
   const toScore = (pv: Pv): Score => (pv.mate !== undefined ? { type: 'mate', value: pv.mate } : { type: 'cp', value: pv.cp ?? 0 });
-  let best = pvs[0].moves.split(' ')[0] ?? null;
-  // Lichess writes castling as king-takes-rook; only convert it when it really is the king moving.
-  if (best && LICHESS_CASTLING[best] && new Chess(fen).get(best.slice(0, 2) as never)?.type === 'k') best = LICHESS_CASTLING[best]!;
-  return { eval: { score: toScore(pvs[0]), best, second: pvs[1] ? toScore(pvs[1]) : null }, depth: data.depth };
+  const pv = normalizeCloudLine(fen, pvs[0].moves.split(' ').slice(0, PV_LENGTH));
+  return { eval: { score: toScore(pvs[0]), best: pv[0] ?? null, second: pvs[1] ? toScore(pvs[1]) : null, pv }, depth: data.depth };
+}
+
+/**
+ * Lichess writes castling as king-takes-rook (e1h1); the engine and the board use e1g1. Only
+ * converted when it really is the king moving. Stops at the first move that isn't legal.
+ */
+function normalizeCloudLine(fen: string, line: string[]): string[] {
+  const chess = new Chess(fen);
+  const out: string[] = [];
+  for (let uci of line) {
+    if (LICHESS_CASTLING[uci] && chess.get(uci.slice(0, 2) as never)?.type === 'k') uci = LICHESS_CASTLING[uci]!;
+    try {
+      chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    } catch {
+      break;
+    }
+    out.push(uci);
+  }
+  return out;
 }
 
 type History = { startFen: string; moves: string[] };
@@ -418,7 +435,9 @@ export async function analyzeGame(
       if (altDepth) depths.push(altDepth);
       const played = ev[i + 1]!.score;
       ev[i] =
-        pov(alt.score) > pov(played) ? { score: alt.score, best: alt.best, second: played } : { score: played, best: moves[i]!, second: alt.score };
+        pov(alt.score) > pov(played)
+          ? { score: alt.score, best: alt.best, second: played, pv: alt.pv }
+          : { score: played, best: moves[i]!, second: alt.score, pv: [moves[i]!, ...(ev[i + 1]!.pv ?? [])].slice(0, PV_LENGTH) };
     }
 
     // Typical depth: of our own searches, or of the cloud's when it had every position.
@@ -430,6 +449,19 @@ export async function analyzeGame(
   } finally {
     for (const h of helpers) h.terminate();
   }
+}
+
+/** Lines shown on request in a review (best line, refutation): deep enough to be right, quick to get. */
+const LINE_LIMIT: SearchLimits = { depth: 18, movetime: 3000 };
+
+/**
+ * The engine's main line from a position (UCI), for reviews that don't have it yet (saved before,
+ * or a position the review didn't search). Uses the browser's engine.
+ */
+export async function searchLine(fen: string, signal: AbortSignal): Promise<string[]> {
+  const e = await getEngine(useSettings.getState().flavor);
+  signal.throwIfAborted();
+  return (await evaluatePosition(e, fen, LINE_LIMIT, signal)).pv ?? [];
 }
 
 function evaluatePosition(

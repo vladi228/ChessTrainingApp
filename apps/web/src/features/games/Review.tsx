@@ -5,7 +5,9 @@ import {
   formatScore,
   type GameAnalysis,
   type GamePlayer,
+  PIECE_VALUES,
   type PositionEval,
+  PV_LENGTH,
   type Score,
   type Side,
 } from '@chess/shared';
@@ -18,9 +20,9 @@ import { Link, useNavigate } from 'react-router';
 import { ClassIcon } from '../../components/ClassIcon';
 import { OpeningName } from '../../components/OpeningName';
 import { Alert, Button } from '../../components/ui';
-import { analyzeGame, DEFAULT_REVIEW_DEPTH, REVIEW_DEPTHS, useEngineState } from '../../engine/engineStore';
+import { analyzeGame, DEFAULT_REVIEW_DEPTH, REVIEW_DEPTHS, searchLine, useEngineState } from '../../engine/engineStore';
 import { errorCode } from '../../lib/api';
-import { parseUci, pvToSan } from '../../lib/chess';
+import { moveNumberLabel, parseUci, pvToSan } from '../../lib/chess';
 import { CLASS_STYLE } from '../../lib/classification';
 import { formatAccuracy } from '../../lib/format';
 import { useOpeningBook } from '../../lib/openings';
@@ -77,6 +79,54 @@ function formatClock(ms: number) {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+/** Moves of a line shown on the board (best line, or what a mistake allows). */
+const SHOWN_LINE = 8;
+const LINE_STEP_MS = 900;
+/** Moves that get a "Show best move" button, and those that also get "Why is it bad?". */
+const SHOW_BEST: ReadonlySet<Classification> = new Set(['excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder']);
+const SHOW_WHY: ReadonlySet<Classification> = new Set(['inaccuracy', 'mistake', 'blunder']);
+
+type LineKind = 'best' | 'why';
+
+interface LinePreview {
+  kind: LineKind;
+  /** Positions of the line: [0] is where it starts, [k] after k moves. */
+  fens: string[];
+  sans: string[];
+  ucis: string[];
+  step: number;
+  /** Evaluation the line belongs to (White's point of view). */
+  score: Score | null;
+  /** E.g. "loses 3 pawns of material" for a mistake's refutation. */
+  note: string | null;
+  playing: boolean;
+}
+
+/** Material of White minus Black, in pawns. */
+function materialBalance(fen: string): number {
+  let sum = 0;
+  for (const ch of fen.split(' ')[0]!) {
+    const v = PIECE_VALUES[ch.toLowerCase()];
+    if (v !== undefined) sum += ch === ch.toUpperCase() ? v : -v;
+  }
+  return sum;
+}
+
+function playLine(startFen: string, ucis: string[]): Pick<LinePreview, 'fens' | 'sans' | 'ucis'> {
+  const chess = new Chess(startFen);
+  const out = { fens: [startFen], sans: [] as string[], ucis: [] as string[] };
+  for (const uci of ucis.slice(0, SHOWN_LINE)) {
+    try {
+      out.sans.push(chess.move(parseUci(uci)).san);
+    } catch {
+      break;
+    }
+    out.ucis.push(uci);
+    out.fens.push(chess.fen());
+  }
+  return out;
+}
+
 function ClassBadge({ c }: { c: Classification }) {
   return <ClassIcon c={c} className="h-4 w-4" />;
 }
@@ -108,11 +158,22 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
   const [orientation, setOrientation] = useState<Side>(subject.orientation);
   const [progress, setProgress] = useState<{ done: number; total: number; startedAt: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  /** Engine lines from the last review run, by position (FEN). */
+  const [lines, setLines] = useState<Map<string, string[]>>(() => new Map());
+  const [preview, setPreview] = useState<LinePreview | null>(null);
+  const [lineLoading, setLineLoading] = useState<LineKind | null>(null);
+  const lineAbort = useRef<AbortController | null>(null);
 
   useEffect(() => setAnalysis(initialAnalysis), [initialAnalysis]);
 
   // Leaving the page cancels a running analysis.
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      lineAbort.current?.abort();
+    },
+    [],
+  );
 
   const replay = useMemo(() => {
     const chess = new Chess();
@@ -132,16 +193,67 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
   const fen = fens[cursor] ?? fens[0]!;
   const whiteStarts = replay.startFen.split(' ')[1] !== 'b';
 
-  const goTo = useCallback((c: number) => setCursor(Math.max(0, Math.min(plyCount, c))), [plyCount]);
+  const closeLine = useCallback(() => {
+    lineAbort.current?.abort();
+    lineAbort.current = null;
+    setLineLoading(null);
+    setPreview(null);
+  }, []);
+
+  const goTo = useCallback(
+    (c: number) => {
+      closeLine();
+      setCursor(Math.max(0, Math.min(plyCount, c)));
+    },
+    [plyCount, closeLine],
+  );
+
+  /** Steps through the shown line (stops its automatic playback). */
+  const stepLine = useCallback((to: (step: number, last: number) => number) => {
+    setPreview((p) => (p ? { ...p, playing: false, step: Math.max(0, Math.min(p.fens.length - 1, to(p.step, p.fens.length - 1))) } : p));
+  }, []);
+
+  // A line plays by itself once, move by move, when it is opened.
+  useEffect(() => {
+    if (!preview?.playing) return;
+    if (preview.step >= preview.fens.length - 1) {
+      setPreview((p) => (p ? { ...p, playing: false } : p));
+      return;
+    }
+    const timer = setTimeout(() => setPreview((p) => (p?.playing ? { ...p, step: p.step + 1 } : p)), preview.step === 0 ? 300 : LINE_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [preview]);
+
+  const nav = preview
+    ? {
+        atStart: preview.step === 0,
+        atEnd: preview.step === preview.fens.length - 1,
+        first: () => stepLine(() => 0),
+        back: () => stepLine((s) => s - 1),
+        forward: () => stepLine((s) => s + 1),
+        last: () => stepLine((_, last) => last),
+      }
+    : {
+        atStart: cursor === 0,
+        atEnd: cursor === plyCount,
+        first: () => goTo(0),
+        back: () => goTo(cursor - 1),
+        forward: () => goTo(cursor + 1),
+        last: () => goTo(plyCount),
+      };
+  const navRef = useRef(nav);
+  navRef.current = nav;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      const n = navRef.current;
       const actions: Record<string, () => void> = {
-        ArrowLeft: () => setCursor((c) => Math.max(0, c - 1)),
-        ArrowRight: () => setCursor((c) => Math.min(plyCount, c + 1)),
-        ArrowUp: () => setCursor(0),
-        ArrowDown: () => setCursor(plyCount),
+        ArrowLeft: n.back,
+        ArrowRight: n.forward,
+        ArrowUp: n.first,
+        ArrowDown: n.last,
+        Escape: closeLine,
         f: () => setOrientation((o) => (o === 'white' ? 'black' : 'white')),
       };
       const action = actions[e.key];
@@ -152,7 +264,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [plyCount]);
+  }, [closeLine]);
 
   const position = useMemo(() => {
     const chess = new Chess(fen);
@@ -168,6 +280,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
   }, [bestHere]);
 
   const run = async () => {
+    closeLine();
     const controller = new AbortController();
     abortRef.current = controller;
     setError(null);
@@ -185,6 +298,7 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
         openings?.book,
         replay.plies.map((p) => p.uci),
       );
+      setLines(new Map(evals.flatMap((ev, i) => (ev.pv && ev.pv.length > 1 ? [[fens[i]!, ev.pv] as const] : []))));
       setAnalysis(await onAnalyzed(evals, depth, engineName));
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) setError(t(`errors.${errorCode(err)}`));
@@ -218,42 +332,104 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
   const score = scores[cursor] ?? null;
   const winner = position.mated ? (position.turn === 'white' ? 'black' : 'white') : undefined;
   const current = cursor > 0 ? moves[cursor - 1] : undefined;
+  const canShowBest = !!current?.bestBefore && current.bestBefore !== current.uci && SHOW_BEST.has(current.classification);
+  const canShowWhy = !!current && SHOW_WHY.has(current.classification) && !position.mated;
+
+  /** The best line from the position before the move, or what the played move allows. */
+  const showLine = async (kind: LineKind) => {
+    if (!current) return;
+    lineAbort.current?.abort();
+    const controller = new AbortController();
+    lineAbort.current = controller;
+    setLineLoading(kind);
+    try {
+      const before = fens[cursor - 1]!;
+      let startFen: string;
+      let ucis: string[];
+      if (kind === 'best') {
+        const best = current.bestBefore!;
+        startFen = before;
+        const known = lines.get(before);
+        if (known?.[0] === best) ucis = known;
+        else {
+          // Continue from the position after the best move, so the line starts with exactly that move.
+          const after = playLine(before, [best]).fens[1];
+          ucis = [best, ...(after ? (lines.get(after) ?? (await searchLine(after, controller.signal))) : [])];
+        }
+      } else {
+        startFen = fens[cursor]!;
+        ucis = lines.get(startFen) ?? (await searchLine(startFen, controller.signal));
+      }
+      if (controller.signal.aborted) return;
+      setLines((m) => new Map(m).set(startFen, ucis.slice(0, PV_LENGTH)));
+      const played = playLine(startFen, ucis);
+
+      let note: string | null = null;
+      if (kind === 'why') {
+        const moverIsWhite = before.split(' ')[1] === 'w';
+        const after = current.evalAfter;
+        if (after.type === 'mate' && after.value !== 0 && after.value > 0 !== moverIsWhite) note = t('review.line.mate', { count: Math.abs(after.value) });
+        else {
+          const lost = (materialBalance(before) - materialBalance(played.fens.at(-1)!)) * (moverIsWhite ? 1 : -1);
+          if (lost >= 1) note = t('review.line.loses', { count: lost });
+        }
+      }
+      setPreview({ kind, ...played, step: 0, score: kind === 'best' ? (scores[cursor - 1] ?? null) : (scores[cursor] ?? null), note, playing: true });
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) setError(t('review.line.failed'));
+    } finally {
+      if (lineAbort.current === controller) {
+        lineAbort.current = null;
+        setLineLoading(null);
+      }
+    }
+  };
+
+  const boardFen = preview ? preview.fens[preview.step]! : fen;
+  const boardPosition = useMemo(() => {
+    const chess = new Chess(boardFen);
+    return { turn: chess.turn() === 'w' ? ('white' as const) : ('black' as const), check: chess.isCheck() };
+  }, [boardFen]);
+  const previewMove = preview && preview.step > 0 ? preview.ucis[preview.step - 1]! : null;
 
   return (
     <div className="mx-auto grid w-fit items-start gap-4 p-4 lg:grid-cols-[auto_24rem]">
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">
-          <EvalBar score={winner ? null : score} winner={winner} orientation={orientation} />
+          <EvalBar score={preview ? preview.score : winner ? null : score} winner={preview ? undefined : winner} orientation={orientation} />
           <div>
             <PlayerBar player={subject[top]} side={top} you={subject.you === top} clock={clockOf(top)} />
             <div
               className="board-size review relative"
-              data-move-tint={current ? '' : undefined}
-              style={current ? ({ '--move-tint': `${CLASS_STYLE[current.classification].color}80` } as React.CSSProperties) : undefined}
+              data-move-tint={current && !preview ? '' : undefined}
+              style={current && !preview ? ({ '--move-tint': `${CLASS_STYLE[current.classification].color}80` } as React.CSSProperties) : undefined}
             >
               <Board
-                fen={fen}
+                fen={boardFen}
                 orientation={orientation}
-                turnColor={position.turn}
+                turnColor={boardPosition.turn}
                 dests={NO_DESTS}
-                lastMove={lastMove}
-                check={position.check}
-                shapes={shapes}
+                lastMove={preview ? (previewMove ? ([previewMove.slice(0, 2), previewMove.slice(2, 4)] as [Key, Key]) : undefined) : lastMove}
+                check={boardPosition.check}
+                shapes={preview ? [] : shapes}
                 viewOnly
                 onMove={() => {}}
               />
-              {current && ply && <MoveBadge square={ply.uci.slice(2, 4)} classification={current.classification} orientation={orientation} />}
+              {current && ply && !preview && <MoveBadge square={ply.uci.slice(2, 4)} classification={current.classification} orientation={orientation} />}
+              {preview?.kind === 'best' && preview.step === 1 && previewMove && (
+                <MoveBadge square={previewMove.slice(2, 4)} classification="best" orientation={orientation} />
+              )}
             </div>
             <PlayerBar player={subject[bottom]} side={bottom} you={subject.you === bottom} clock={clockOf(bottom)} />
           </div>
         </div>
         <NavButtons
-          atStart={cursor === 0}
-          atEnd={cursor === plyCount}
-          onFirst={() => goTo(0)}
-          onBack={() => goTo(cursor - 1)}
-          onForward={() => goTo(cursor + 1)}
-          onLast={() => goTo(plyCount)}
+          atStart={nav.atStart}
+          atEnd={nav.atEnd}
+          onFirst={nav.first}
+          onBack={nav.back}
+          onForward={nav.forward}
+          onLast={nav.last}
           onFlip={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}
         />
       </div>
@@ -273,8 +449,35 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
         </section>
 
         {/* Fixed height, always shown: stepping through moves never shifts the panel. */}
-        <section className="flex h-[4.25rem] flex-col justify-center rounded-lg bg-neutral-800 px-3 text-sm">
-          {current ? (
+        <section className="flex h-[6.5rem] flex-col justify-center gap-1 rounded-lg bg-neutral-800 px-3 text-sm">
+          {preview && current ? (
+            <>
+              <div className="flex min-w-0 items-center gap-2">
+                {preview.kind === 'best' ? <ClassIcon c="best" className="h-6 w-6" /> : <ClassIcon c={current.classification} className="h-6 w-6" />}
+                <span className="truncate font-semibold" style={{ color: CLASS_STYLE[preview.kind === 'best' ? 'best' : current.classification].color }}>
+                  {preview.kind === 'best' ? t('review.line.bestTitle', { move: preview.sans[0] ?? '' }) : t('review.line.whyTitle', { move: current.san })}
+                </span>
+                {preview.score && <span className="ml-auto shrink-0 font-mono text-xs text-neutral-400">{formatScore(preview.score)}</span>}
+                <button type="button" className="shrink-0 px-1 text-neutral-400 hover:text-white" title={t('review.line.close')} aria-label={t('review.line.close')} onClick={closeLine}>
+                  ✕
+                </button>
+              </div>
+              <div className="flex h-5 min-w-0 items-center gap-1 overflow-hidden pl-8 text-xs whitespace-nowrap">
+                {preview.sans.map((san, k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => stepLine(() => k + 1)}
+                    className={`rounded px-0.5 ${k + 1 === preview.step ? 'bg-neutral-600 text-white' : k + 1 < preview.step ? 'text-neutral-200' : 'text-neutral-500'} hover:text-white`}
+                  >
+                    <span className="text-neutral-500">{moveNumberLabel(preview.fens[0]!, k)}</span>
+                    {san}
+                  </button>
+                ))}
+              </div>
+              <div className="h-4 truncate pl-8 text-xs text-neutral-400">{preview.note ?? t('review.line.stepHint')}</div>
+            </>
+          ) : current ? (
             <>
               <div className="flex min-w-0 items-center gap-2">
                 <ClassIcon c={current.classification} className="h-6 w-6" />
@@ -283,10 +486,33 @@ export function Review({ subject, analysis: initialAnalysis, onAnalyzed, back }:
                 </span>
                 <span className="ml-auto shrink-0 font-mono text-xs text-neutral-400">{winner ? '#' : formatScore(current.evalAfter)}</span>
               </div>
-              <div className="mt-0.5 h-4 truncate pl-8 text-xs text-neutral-400">
+              <div className="h-4 truncate pl-8 text-xs text-neutral-400">
                 {current.bestBefore && current.bestBefore !== current.uci && current.classification !== 'book'
                   ? t('review.bestWas', { move: pvToSan(fens[cursor - 1]!, [current.bestBefore], 1)[0] ?? current.bestBefore })
                   : ''}
+              </div>
+              <div className="flex h-7 gap-2 pl-8">
+                {canShowBest && (
+                  <button
+                    type="button"
+                    disabled={!!lineLoading || !!progress}
+                    onClick={() => showLine('best')}
+                    className="rounded bg-neutral-700 px-2 text-xs font-semibold hover:bg-neutral-600 disabled:opacity-50"
+                  >
+                    {lineLoading === 'best' ? t('review.line.thinking') : `★ ${t('review.line.showBest')}`}
+                  </button>
+                )}
+                {canShowWhy && (
+                  <button
+                    type="button"
+                    disabled={!!lineLoading || !!progress}
+                    onClick={() => showLine('why')}
+                    className="rounded bg-neutral-700 px-2 text-xs font-semibold hover:bg-neutral-600 disabled:opacity-50"
+                    style={{ color: CLASS_STYLE[current.classification].color }}
+                  >
+                    {lineLoading === 'why' ? t('review.line.thinking') : `? ${t('review.line.showWhy')}`}
+                  </button>
+                )}
               </div>
             </>
           ) : (

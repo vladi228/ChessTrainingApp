@@ -190,6 +190,20 @@
     "start": "Starting position"
   },
   "review": {
+    "line": {
+      "showBest": "Show best move",
+      "showWhy": "Why is it bad?",
+      "thinking": "Thinking…",
+      "bestTitle": "Best was {{move}}",
+      "whyTitle": "What {{move}} allows",
+      "close": "Back to the game (Esc)",
+      "stepHint": "Step through it with ← → or the buttons below the board.",
+      "mate_one": "Leads to mate in {{count}}.",
+      "mate_other": "Leads to mate in {{count}}.",
+      "loses_one": "Loses {{count}} pawn of material.",
+      "loses_other": "Loses {{count}} pawns of material.",
+      "failed": "Couldn't calculate the line."
+    },
     "loading": "Loading game…",
     "you": "you",
     "accuracy": "Accuracy",

@@ -32,6 +32,8 @@ export const ENGINE_MAX_DEPTH = 30;
 export const ENGINE_MAX_MOVETIME = 30_000;
 /** Moves of one game (both sides). Longer games exist, but are not worth a server search. */
 export const ENGINE_MAX_MOVES = 600;
+/** Moves of the main line kept with a result (to show the best line or the refutation). */
+export const PV_LENGTH = 12;
 
 const FEN_RE = /^[1-8pnbrqkPNBRQK/]{15,71} [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) \d{1,3} \d{1,4}$/;
 const UCI_MOVE_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
@@ -73,6 +75,7 @@ export function searchCommands(req: EngineSearch): string[] {
  */
 export class SearchCollector {
   private readonly last = new Map<number, { score: Score; depth: number; exact: boolean }>();
+  private pv: string[] = [];
 
   constructor(private readonly sideToMove: Color) {}
 
@@ -85,10 +88,13 @@ export class SearchCollector {
     const prev = this.last.get(info.multipv);
     if (info.bound && prev?.exact && prev.depth >= info.depth) return;
     this.last.set(info.multipv, { score: toWhitePov(info.score, this.sideToMove), depth: info.depth, exact: !info.bound });
+    if (info.multipv === 1 && info.pv.length > 0) this.pv = info.pv.slice(0, PV_LENGTH);
   }
 
   result(best: string | null): EngineResult {
     const main = this.last.get(1);
-    return { score: main?.score ?? { type: 'cp', value: 0 }, best, second: this.last.get(2)?.score ?? null, depth: main?.depth ?? 0 };
+    // The main line belongs to the best move only if Stockfish's final answer agrees with it.
+    const pv = best && this.pv[0] === best ? this.pv : best ? [best] : [];
+    return { score: main?.score ?? { type: 'cp', value: 0 }, best, second: this.last.get(2)?.score ?? null, pv, depth: main?.depth ?? 0 };
   }
 }

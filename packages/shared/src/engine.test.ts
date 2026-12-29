@@ -43,7 +43,8 @@ describe('SearchCollector', () => {
     ]) {
       c.info(parseInfoLine(line)!);
     }
-    expect(c.result('e7e5')).toEqual({ score: { type: 'cp', value: -30 }, best: 'e7e5', second: { type: 'cp', value: -5 }, depth: 11 });
+    // The bound at depth 11 (d7d5) is ignored, its line too.
+    expect(c.result('e7e5')).toEqual({ score: { type: 'cp', value: -30 }, best: 'e7e5', second: { type: 'cp', value: -5 }, pv: ['e7e5'], depth: 11 });
   });
 });
 

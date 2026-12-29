@@ -36,6 +36,7 @@ describe('StockfishProcess', () => {
         score: { type: 'cp', value: -35 },
         best: 'e2e4',
         second: { type: 'cp', value: -10 },
+        pv: ['e2e4', 'e7e5'],
         depth: 10,
       });
     } finally {
@@ -107,7 +108,7 @@ describe('HTTP server', () => {
     expect(await (await fetch(`${base}/info`)).json()).toMatchObject({ slots: 2, name: 'FakeFish 1' });
     const res = await fetch(`${base}/search`, { method: 'POST', body: JSON.stringify({ fen: START, depth: 8 }) });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ score: { type: 'cp', value: 35 }, best: 'e2e4', second: { type: 'cp', value: 10 }, depth: 8 });
+    expect(await res.json()).toEqual({ score: { type: 'cp', value: 35 }, best: 'e2e4', second: { type: 'cp', value: 10 }, pv: ['e2e4', 'e7e5'], depth: 8 });
   });
 
   it('rejects bad requests', async () => {
