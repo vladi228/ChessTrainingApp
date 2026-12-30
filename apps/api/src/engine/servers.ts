@@ -10,6 +10,10 @@ const defaultLookup: LookupAll = async (host) => (await lookup(host, { all: true
 const REFRESH_MS = 15_000;
 /** A search waits this long for a free engine before giving up (other reviews are running). */
 const QUEUE_MS = 60_000;
+/** Background searches leave this many slots free for people reviewing. */
+const RESERVED_SLOTS = 1;
+/** After a person's search, background searches stay out of the way for this long. */
+const FOREGROUND_QUIET_MS = 20_000;
 
 interface Server {
   url: string;
@@ -28,6 +32,9 @@ export class EngineServers {
   private refreshedAt = 0;
   private refreshing: Promise<void> | null = null;
   private waiters: (() => void)[] = [];
+  /** People's searches waiting for a slot: background searches don't take one meanwhile. */
+  private foregroundWaiting = 0;
+  private foregroundAt = 0;
 
   constructor(
     private readonly host: string,
@@ -43,16 +50,34 @@ export class EngineServers {
     return { slots, name: slots ? this.name : null };
   }
 
-  async search(req: EngineSearch, signal: AbortSignal): Promise<EngineResult> {
+  /** Whether a person used the engines just now (the background review waits for a quiet moment). */
+  busyWithPeople(): boolean {
+    return this.foregroundWaiting > 0 || Date.now() - this.foregroundAt < FOREGROUND_QUIET_MS;
+  }
+
+  /**
+   * One search. A `background` search (the server's own reviews) only takes a slot when no
+   * person's search is waiting and RESERVED_SLOTS stay free, and it waits as long as it takes.
+   */
+  async search(req: EngineSearch, signal: AbortSignal, { background = false } = {}): Promise<EngineResult> {
     await this.refresh();
-    const deadline = Date.now() + QUEUE_MS;
+    const deadline = background ? Infinity : Date.now() + QUEUE_MS;
     let server: Server | undefined;
-    for (;;) {
-      signal.throwIfAborted();
-      server = this.pick();
-      if (server) break;
-      if (this.servers.size === 0) throw new ApiError(503, 'upstream_unavailable');
-      if (!(await this.waitForSlot(deadline, signal))) throw new ApiError(503, 'busy');
+    if (!background) this.foregroundWaiting++;
+    try {
+      for (;;) {
+        signal.throwIfAborted();
+        server = background ? this.pickBackground() : this.pick();
+        if (server) break;
+        if (this.servers.size === 0) throw new ApiError(503, 'upstream_unavailable');
+        if (!(await this.waitForSlot(deadline, signal))) throw new ApiError(503, 'busy');
+        if (background) await this.refresh(); // pods may have come or gone meanwhile
+      }
+    } finally {
+      if (!background) {
+        this.foregroundWaiting--;
+        this.foregroundAt = Date.now();
+      }
     }
 
     server.active++;
@@ -70,6 +95,7 @@ export class EngineServers {
       throw new ApiError(502, 'upstream_unavailable');
     } finally {
       server.active--;
+      if (!background) this.foregroundAt = Date.now();
       this.wake();
     }
     if (res.status === 503) throw new ApiError(503, 'busy');
@@ -78,6 +104,13 @@ export class EngineServers {
       throw new ApiError(502, 'upstream_unavailable');
     }
     return (await res.json()) as EngineResult;
+  }
+
+  private pickBackground(): Server | undefined {
+    if (this.foregroundWaiting > 0) return undefined;
+    let free = 0;
+    for (const s of this.servers.values()) free += s.slots - s.active;
+    return free > RESERVED_SLOTS ? this.pick() : undefined;
   }
 
   private pick(): Server | undefined {
@@ -105,7 +138,8 @@ export class EngineServers {
       };
       const wake = () => done(true);
       const onAbort = () => done(true); // the loop sees the abort
-      const timer = setTimeout(() => done(false), Math.max(0, deadline - Date.now()));
+      // A background search wakes up now and then on its own (pods may have come back).
+      const timer = setTimeout(() => done(deadline === Infinity), deadline === Infinity ? REFRESH_MS : Math.max(0, deadline - Date.now()));
       signal.addEventListener('abort', onAbort, { once: true });
       this.waiters.push(wake);
     });

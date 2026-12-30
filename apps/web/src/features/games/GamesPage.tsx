@@ -6,6 +6,7 @@ import { Alert, Button, Card } from '../../components/ui';
 import { api, errorCode } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { formatAccuracy, formatTimeControl, opposite, resultBadge } from '../../lib/format';
+import { ReviewQueue } from './ReviewQueue';
 
 const FILTERS = {
   timeClass: ['bullet', 'blitz', 'rapid', 'daily'],
@@ -156,6 +157,7 @@ export function GamesPage() {
     <div className="mx-auto grid max-w-5xl gap-4 p-4">
       <h1 className="text-xl font-bold">{t('games.title')}</h1>
       <ImportCard onImported={load} />
+      <ReviewQueue onReviewed={load} />
 
       <div className="flex flex-wrap gap-2 text-sm">
         {(Object.keys(FILTERS) as FilterKey[]).map((key) => (

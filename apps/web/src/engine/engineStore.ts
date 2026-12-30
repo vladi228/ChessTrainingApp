@@ -1,9 +1,23 @@
-import { type EngineResult, gameOverResult, type PositionEval, PV_LENGTH, type Score, SearchCollector, toWhitePov, winPercent } from '@chess/shared';
+import {
+  type EngineResult,
+  gameOverResult,
+  medianDepth,
+  type PositionEval,
+  PV_LENGTH,
+  REVIEW_SAFETY_MOVETIME,
+  type ReviewSearcher,
+  type Score,
+  SearchCollector,
+  type SearchHistory,
+  type SearchLimits,
+  searchGame,
+  toWhitePov,
+} from '@chess/shared';
 import { Chess } from 'chess.js';
 import { create } from 'zustand';
 import { type Settings, useSettings } from '../lib/settings';
 import { canUseFlavor, Engine, type EngineFlavor } from './engine';
-import { ServerEngineGone, serverEngineInfo, serverSearch } from './serverEngine';
+import { serverEngineInfo, serverSearch } from './serverEngine';
 
 export interface EngineLine {
   multipv: number;
@@ -160,22 +174,7 @@ export function preloadEngine(flavor: EngineFlavor): void {
 /** Depths the review can search every position to. */
 export const REVIEW_DEPTHS = [12, 14, 16, 18, 20, 22, 24] as const;
 export const DEFAULT_REVIEW_DEPTH = 18;
-/** Only a guard against a position that never finishes: normal searches end at their depth long before. */
-const SAFETY_MOVETIME = 20_000;
-
-/** Second look at positions around a big drop (expected-points loss of the mover, 0–100). */
-const RECHECK_LOSS = 8;
-/** The engine's best move "loses" this much by the next position's evaluation: search again without it. */
-const REFUTED_LOSS = 8;
-const MAX_RECHECKS = 30;
-
-/** Opening-book positions: the move is known, the evaluation is only for the graph. */
-const BOOK_LIMIT: SearchLimits = { depth: 12, movetime: 100 };
-
-interface SearchLimits {
-  depth: number;
-  movetime?: number;
-}
+const SAFETY_MOVETIME = REVIEW_SAFETY_MOVETIME;
 
 /**
  * How many engines review a game side by side. Short searches gain little from more threads
@@ -234,15 +233,8 @@ function normalizeCloudLine(fen: string, line: string[]): string[] {
   return out;
 }
 
-type History = { startFen: string; moves: string[] };
-
-/** Something that evaluates one position for the review: a browser engine or one of the server's slots. */
-interface Searcher {
-  search: (fen: string, limits: SearchLimits, signal: AbortSignal, searchmoves?: string[], history?: History) => Promise<EngineResult>;
-  server?: boolean;
-  /** A server slot that failed: later passes leave it out. */
-  gone?: boolean;
-}
+type History = SearchHistory;
+type Searcher = ReviewSearcher<AbortSignal>;
 
 const localSearcher = (e: Engine): Searcher => ({
   search: (fen, limits, signal, searchmoves, history) => evaluatePosition(e, fen, limits, signal, searchmoves, history),
@@ -257,47 +249,6 @@ const serverSearcher = (): Searcher => ({
 
 /** At most this many positions go to the server at once, however many slots it has. */
 const MAX_SERVER_SLOTS = 8;
-
-/**
- * Runs `work` for every index, on several searchers at once. Each takes a contiguous run of
- * positions (neighbouring positions share search results in an engine's hash table); one that
- * finishes early takes positions from the end of the longest remaining run. A server slot that
- * fails (ServerEngineGone) hands its position back and stops; the others finish the work.
- */
-async function runParallel<W extends Searcher>(workers: W[], indexes: number[], work: (w: W, i: number) => Promise<void>): Promise<void> {
-  workers = workers.filter((w) => !w.gone);
-  const size = Math.ceil(indexes.length / workers.length);
-  const runs = workers.map((_, k) => indexes.slice(k * size, (k + 1) * size));
-  const retry: number[] = [];
-  let inFlight = 0;
-  let waiting: (() => void)[] = [];
-  const next = (k: number) => retry.shift() ?? runs[k]!.shift() ?? runs.reduce((a, r) => (r.length > a.length ? r : a)).pop();
-  await Promise.all(
-    workers.map(async (w, k) => {
-      for (;;) {
-        const i = next(k);
-        if (i === undefined) {
-          if (inFlight === 0) return;
-          // Nothing left to take, but a search still running may fail and come back.
-          await new Promise<void>((resolve) => waiting.push(resolve));
-          continue;
-        }
-        inFlight++;
-        try {
-          await work(w, i);
-        } catch (err) {
-          if (!(err instanceof ServerEngineGone)) throw err;
-          w.gone = true;
-          retry.push(i);
-          return;
-        } finally {
-          inFlight--;
-          for (const wake of waiting.splice(0)) wake();
-        }
-      }
-    }),
-  );
-}
 
 /**
  * Evaluates every position of a game for the review, with the two best lines (MultiPV 2: the gap
@@ -322,15 +273,12 @@ export async function analyzeGame(
   // "go depth 0" never finishes: never send a nonsense depth (e.g. from a broken saved setting).
   if (!Number.isInteger(depth) || depth < 1 || depth > 40) depth = DEFAULT_REVIEW_DEPTH;
   const limits: SearchLimits = { depth, movetime: SAFETY_MOVETIME };
-  const deep: SearchLimits = { depth: depth + 2, movetime: SAFETY_MOVETIME };
   const settings = useSettings.getState();
   const main = await getEngine(settings.flavor);
-  const historyOf = (i: number) => (moves.length === fens.length - 1 ? { startFen: fens[0]!, moves: moves.slice(0, i) } : undefined);
   // Asked now, answered while the cloud evaluations load.
   const serverInfo = settings.serverEngines ? serverEngineInfo() : Promise.resolve({ slots: 0, name: null });
 
   const evals: (PositionEval | undefined)[] = new Array(fens.length);
-  const depths: number[] = []; // reached by our engines
   const cloudDepths: number[] = [];
   let done = 0;
   let total = fens.length;
@@ -369,10 +317,6 @@ export async function analyzeGame(
     const engines = [main, ...helpers];
     const serverSlots = remaining.length > 0 ? Math.min(MAX_SERVER_SLOTS, (await serverInfo).slots) : 0;
     const searchers: Searcher[] = [...engines.map(localSearcher), ...Array.from({ length: serverSlots }, serverSearcher)];
-    let serverCount = 0; // positions the server searched
-    const countServer = (w: Searcher) => {
-      if (w.server) serverCount++;
-    };
     for (const e of engines) {
       e.setOptions({
         threads: Math.max(1, Math.floor(settings.threads / engines.length)),
@@ -381,71 +325,30 @@ export async function analyzeGame(
       });
     }
 
-    await runParallel(searchers, remaining, async (w, i) => {
-      aborted();
-      // The position after a book move is still worth a real search if it's the last book position.
-      const quick = book[i] === true && book[i + 1] === true;
-      const { depth: reached, ...result } = await w.search(fens[i]!, quick ? BOOK_LIMIT : limits, signal, undefined, historyOf(i));
-      countServer(w);
-      evals[i] = result;
-      if (reached && !quick) depths.push(reached);
-      tick();
+    const result = await searchGame({
+      fens,
+      moves,
+      book,
+      depth,
+      known: evals.slice(0, cloudCount) as PositionEval[],
+      searchers,
+      refuter: localSearcher(main),
+      signal,
+      onProgress: ({ done: d, more }) => {
+        if (more) total += more;
+        if (d) tick();
+      },
     });
-    const ev = evals as PositionEval[];
-
-    // 3a. Second look: where the evaluation drops sharply between two positions, both are searched
-    // again, deeper. Two quick, separate searches sometimes disagree (one sees a tactic, the next
-    // doesn't); a mistake should only be reported if it's real.
-    const recheck = new Set<number>();
-    for (let i = cloudCount; i + 1 < fens.length && recheck.size < MAX_RECHECKS; i++) {
-      if (book[i + 1]) continue;
-      const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
-      const before = winPercent(ev[i]!.score);
-      const after = winPercent(ev[i + 1]!.score);
-      if ((moverIsWhite ? before - after : after - before) >= RECHECK_LOSS) {
-        recheck.add(i);
-        recheck.add(i + 1);
-      }
-    }
-    total += recheck.size;
-    await runParallel(searchers, [...recheck].sort((a, b) => a - b), async (w, i) => {
-      aborted();
-      const { depth: reached, ...result } = await w.search(fens[i]!, deep, signal, undefined, historyOf(i));
-      countServer(w);
-      ev[i] = result;
-      if (reached) depths.push(reached);
-      tick();
-    });
-
-    // 3b. Refuted "best" moves: the engine's choice was played, yet the next position (searched on
-    // its own, one move deeper into that line) is clearly worse for the mover. The quick search
-    // missed a tactic, so search again without that move: if another move is better, the played
-    // move was really a mistake. From the end, so a correction also counts for the move before.
-    for (let i = fens.length - 2; i >= cloudCount; i--) {
-      if (book[i + 1] || !moves[i] || ev[i]!.best !== moves[i]) continue;
-      const moverIsWhite = fens[i]!.split(' ')[1] === 'w';
-      const pov = (s: Score) => (moverIsWhite ? winPercent(s) : 100 - winPercent(s));
-      if (pov(ev[i]!.score) - pov(ev[i + 1]!.score) < REFUTED_LOSS) continue;
-      const others = new Chess(fens[i]!).moves({ verbose: true }).map((m) => m.lan).filter((m) => m !== moves[i]);
-      if (others.length === 0) continue;
-      aborted();
-      total++;
-      const { depth: altDepth, ...alt } = await evaluatePosition(main, fens[i]!, deep, signal, others, historyOf(i));
-      tick();
-      if (altDepth) depths.push(altDepth);
-      const played = ev[i + 1]!.score;
-      ev[i] =
-        pov(alt.score) > pov(played)
-          ? { score: alt.score, best: alt.best, second: played, pv: alt.pv }
-          : { score: played, best: moves[i]!, second: alt.score, pv: [moves[i]!, ...(ev[i + 1]!.pv ?? [])].slice(0, PV_LENGTH) };
-    }
+    const ev = result.evals;
+    const depths = result.depths;
+    const serverCount = result.serverCount;
 
     // Typical depth: of our own searches, or of the cloud's when it had every position.
-    const reported = (depths.length ? depths : cloudDepths).sort((a, b) => a - b);
+    const reported = depths.length ? depths : cloudDepths;
     const engines_ = helpers.length ? ` ×${engines.length}` : '';
     const server = serverCount ? ` + server ×${serverSlots} (${serverCount})` : '';
     const cloud = cloudCount ? ` + Lichess cloud (${cloudCount})` : '';
-    return { evals: ev, engine: `${main.name} · ${main.flavor}${engines_}${server}${cloud}`, depth: reported[reported.length >> 1] ?? depth };
+    return { evals: ev, engine: `${main.name} · ${main.flavor}${engines_}${server}${cloud}`, depth: medianDepth(reported, depth) };
   } finally {
     for (const h of helpers) h.terminate();
   }

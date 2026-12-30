@@ -6,6 +6,8 @@ export * from './pgn';
 export * from './score';
 export * from './uci';
 export * from './engine';
+export * from './reviewSearch';
 export * from './training';
 export * from './traps';
 export * from './openingIdeas';
+export * from './stats';

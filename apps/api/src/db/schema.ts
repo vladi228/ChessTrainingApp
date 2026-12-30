@@ -1,4 +1,5 @@
-import { CLASSIFICATIONS, PUZZLE_START_RATING, type Score, TRAINING_KINDS } from '@chess/shared';
+import { CLASSIFICATIONS, PHASES, PUZZLE_START_RATING, type Score, TRAINING_KINDS } from '@chess/shared';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -87,9 +88,16 @@ export const games = pgTable(
     opening: text('opening'),
     chesscomAccuracyWhite: real('chesscom_accuracy_white'),
     chesscomAccuracyBlack: real('chesscom_accuracy_black'),
+    /** A review of this game is under way until then (the browser's queue or the server's worker). */
+    reviewClaimedUntil: timestamp('review_claimed_until', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [unique('games_user_url_unique').on(t.userId, t.url), index('games_user_played_idx').on(t.userId, t.playedAt)],
+  (t) => [
+    unique('games_user_url_unique').on(t.userId, t.url),
+    index('games_user_played_idx').on(t.userId, t.playedAt),
+    // The background review takes the newest rated games of everyone.
+    index('games_rated_played_idx').on(t.playedAt).where(sql`${t.rated}`),
+  ],
 );
 
 /** Monthly Chess.com archives already fetched. Past months are complete and never fetched again. */
@@ -144,6 +152,8 @@ export const analysisMoves = pgTable(
     }).notNull(),
     isBook: boolean('is_book').notNull(),
     clockMs: integer('clock_ms'),
+    /** Opening, middlegame or endgame (see movePhase); null for reviews saved before it existed. */
+    phase: text('phase', { enum: PHASES }),
   },
   (t) => [primaryKey({ columns: [t.gameId, t.ply] })],
 );

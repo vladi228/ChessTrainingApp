@@ -6,7 +6,8 @@
       "settings": "Settings",
       "admin": "Admin",
       "games": "Games",
-      "training": "Training"
+      "training": "Training",
+      "stats": "Stats"
     }
   },
   "engine": {
@@ -468,6 +469,152 @@
       "noPuzzles": "No puzzles from this opening yet.",
       "variations": "Variations",
       "noVariations": "No named variations below this one."
+    }
+  },
+  "reviewQueue": {
+    "counts": "{{reviewed}} of {{rated}} rated games reviewed",
+    "start": "Review all in this browser",
+    "stop": "Stop",
+    "hint": "Reviews your rated games one after another, newest first, with this computer's Stockfish plus the server's engines. Keep this tab open while it runs.",
+    "current": "Reviewing: vs {{opponent}} ({{date}}) · position {{done}} of {{total}}",
+    "reviewedHere_one": "{{count}} game reviewed in this browser.",
+    "reviewedHere_other": "{{count}} games reviewed in this browser.",
+    "server": "The server also reviews rated games in the background whenever its engines are free.",
+    "serverYours": "The server is reviewing one of your games right now ({{done}} of {{total}} positions).",
+    "allDone": "All rated games are reviewed.",
+    "failed": "A game couldn't be reviewed and was skipped ({{reason}})."
+  },
+  "stats": {
+    "title": "Stats",
+    "filters": {
+      "all": "All",
+      "period": {
+        "3m": "3 months",
+        "1y": "Year",
+        "all": "All time"
+      }
+    },
+    "note": "Rated games only. Accuracy, mistakes, phases and winning positions come from the reviewed games ({{reviewed}} of {{games}}).",
+    "noGames": "No rated games in this period.",
+    "noReviews": "Review some games to see this (see Review all above).",
+    "wdl": "W {{win}} · D {{draw}} · L {{loss}}",
+    "tiles": {
+      "games": "Games",
+      "score": "Score",
+      "accuracy": "Accuracy",
+      "blunders": "Blunders per game",
+      "mistakes": "Mistakes per game",
+      "inaccuracies": "Inaccuracies"
+    },
+    "phase": {
+      "opening": "Opening",
+      "middlegame": "Middlegame",
+      "endgame": "Endgame"
+    },
+    "phaseIn": {
+      "opening": "in the opening",
+      "middlegame": "in the middlegame",
+      "endgame": "in the endgame"
+    },
+    "workOn": {
+      "title": "What to work on",
+      "none": "Nothing stands out yet. More reviewed games give clearer advice.",
+      "kind": {
+        "phase": "Weakest phase",
+        "pressure": "Time pressure",
+        "timeouts": "Losing on time",
+        "opening": "Opening",
+        "missedWins": "Winning positions",
+        "blunders": "Blunders"
+      },
+      "phase": "Your weakest phase is the {{phase}}: {{accuracy}}% accuracy, against {{bestAccuracy}}% {{bestIn}}.",
+      "pressure": "Under time pressure you blunder {{times}}× as often: {{pressure}} against {{normal}} blunders per 100 moves. Keep some time for the critical moments.",
+      "timeouts": "{{share}}% of your losses are on time ({{count}} games). Play faster in simple positions and keep a reserve.",
+      "opening_white": "You score only {{score}}% with the {{name}} as White ({{games}} games).",
+      "opening_black": "You score only {{score}}% against the {{name}} as Black ({{games}} games).",
+      "missedWins": "You were winning (+3 or better) in {{games}} reviewed games but didn't win {{count}} of them. Converting an advantage is worth practising.",
+      "blunders": "{{perGame}} blunders per game. Tactics puzzles train you to spot what's hanging.",
+      "go": {
+        "phase_opening": "Train openings",
+        "phase_middlegame": "Solve puzzles",
+        "phase_endgame": "Practise your mistakes",
+        "opening": "Open the opening",
+        "mistakes": "Practise your mistakes",
+        "puzzles": "Solve puzzles"
+      }
+    },
+    "charts": {
+      "accuracy": "Accuracy over time",
+      "accuracyHint_week": "Average accuracy of your reviewed games per week.",
+      "accuracyHint_month": "Average accuracy of your reviewed games per month.",
+      "rating": "Rating",
+      "table": "Show as table",
+      "date": "Date",
+      "games_one": "{{count}} game",
+      "games_other": "{{count}} games"
+    },
+    "timeClasses": {
+      "title": "By time control",
+      "class": "Time control",
+      "blunders": "Blunders / game"
+    },
+    "phases": {
+      "title": "Game phases",
+      "hint": "Your own moves after the opening book, in reviewed games.",
+      "blunders": "Blunders",
+      "mistakes": "Mistakes",
+      "moves": "Moves",
+      "per100": "per 100 moves",
+      "per100Note": "Blunders and mistakes per 100 of your moves (a missed win counts as a mistake)."
+    },
+    "pressure": {
+      "title": "Time pressure",
+      "hint": "Time pressure: less than 15% of the starting time left on your clock (at most 30 s). Daily games don't count.",
+      "normal": "Enough time",
+      "pressure": "Time pressure",
+      "none": "No moves with a clock yet."
+    },
+    "endings": {
+      "title": "How games end",
+      "win": "Wins",
+      "draw": "Draws",
+      "loss": "Losses",
+      "reasons": {
+        "resigned": "Resignation",
+        "checkmated": "Checkmate",
+        "timeout": "On time",
+        "abandoned": "Abandoned",
+        "agreed": "Agreed",
+        "repetition": "Repetition",
+        "stalemate": "Stalemate",
+        "insufficient": "Insufficient material",
+        "50move": "50-move rule",
+        "timevsinsufficient": "Time vs insufficient material",
+        "unknown": "Other",
+        "aborted": "Aborted"
+      }
+    },
+    "advantage": {
+      "title": "Winning positions",
+      "hint": "Reviewed games where you were +3 or better at some point.",
+      "summary": "You were winning in {{games}} reviewed games and won {{won}} of them. Not won:",
+      "none": "No reviewed game reached +3 yet.",
+      "mate": "mate",
+      "letter_draw": "D",
+      "letter_loss": "L"
+    },
+    "openings": {
+      "title": "Openings",
+      "hint": "Score per opening, as White and as Black. Accuracy comes from the reviewed games.",
+      "sort": {
+        "played": "Most played",
+        "worst": "Worst score (5+ games)"
+      },
+      "opening": "Opening",
+      "open": "Open",
+      "none": "No games with a known opening.",
+      "reviewed_one": "{{count}} reviewed game",
+      "reviewed_other": "{{count}} reviewed games"
     }
   }
 }

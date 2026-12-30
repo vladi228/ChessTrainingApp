@@ -32,6 +32,11 @@ export function Header() {
           </NavLink>
         )}
         {user && (
+          <NavLink to="/stats" className={navClass}>
+            {t('app.nav.stats')}
+          </NavLink>
+        )}
+        {user && (
           <NavLink to="/training" className={navClass}>
             {t('app.nav.training')}
           </NavLink>

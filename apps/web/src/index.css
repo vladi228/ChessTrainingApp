@@ -3,6 +3,11 @@
 @import '@lichess-org/chessground/assets/chessground.brown.css';
 @import '@lichess-org/chessground/assets/chessground.cburnett.css';
 
+/* The whole site is dark: dark scrollbars and form controls too. */
+:root {
+  color-scheme: dark;
+}
+
 /* Board coordinates: readable on the brown theme */
 .cg-wrap coords {
   font-size: 11px;

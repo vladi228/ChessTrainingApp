@@ -1,8 +1,8 @@
-import type { EngineResult, EngineSearch, ServerEngineInfo } from '@chess/shared';
+import { type EngineResult, type EngineSearch, SearcherGone, type ServerEngineInfo } from '@chess/shared';
 import { api } from '../lib/api';
 
 /** The server's engines stopped answering (or are all busy): the review goes on without them. */
-export class ServerEngineGone extends Error {}
+export class ServerEngineGone extends SearcherGone {}
 
 /** How many positions the server's engines can search at once (0: none, or not logged in). */
 export async function serverEngineInfo(): Promise<ServerEngineInfo> {

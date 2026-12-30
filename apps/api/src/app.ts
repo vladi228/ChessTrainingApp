@@ -7,6 +7,9 @@ import { ZodError } from 'zod';
 import { SESSION_COOKIE, validateSession } from './auth/session';
 import { ChesscomImporter } from './chesscom/importer';
 import { EngineServers } from './engine/servers';
+import { fillMissingPhases } from './review/phases';
+import { ReviewWorker } from './review/worker';
+import { statsRoutes } from './routes/stats';
 import type { Config } from './config';
 import type { Db } from './db';
 import type { User } from './db/schema';
@@ -115,19 +118,35 @@ export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetc
 
   app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'not_found' }));
 
+  const servers = engineServers !== undefined ? engineServers : config.ENGINE_HOST ? new EngineServers(config.ENGINE_HOST, config.ENGINE_PORT) : null;
+  // Background reviews on the engine service (not in tests: they drive a worker themselves).
+  const worker = servers && config.REVIEW_WORKER && config.NODE_ENV !== 'test' ? new ReviewWorker(db, servers, book, app.log, config.REVIEW_WORKER_DEPTH) : null;
+  if (config.NODE_ENV !== 'test') {
+    app.addHook('onReady', async () => {
+      void fillMissingPhases(db).then(
+        (n) => n && app.log.info({ games: n }, 'game phases filled in'),
+        (err) => app.log.warn({ err }, 'filling in game phases failed'),
+      );
+    });
+  }
+  if (worker) {
+    app.addHook('onReady', async () => worker.start());
+    app.addHook('onClose', async () => worker.stop());
+  }
+
   await app.register(
     async (api) => {
       await api.register(healthRoutes, { pingDb });
       await api.register(authRoutes, { prefix: '/auth' });
       await api.register(meRoutes, { prefix: '/me' });
       await api.register(adminRoutes, { prefix: '/admin' });
-      await api.register(gamesRoutes, { prefix: '/games', importer, book });
+      await api.register(gamesRoutes, { prefix: '/games', importer, book, worker });
       await api.register(chesscomRoutes, { prefix: '/chesscom', fetchFn: chesscomFetch ?? fetch });
       await api.register(explorerRoutes, { prefix: '/explorer', token: config.LICHESS_TOKEN, fetchFn: explorerFetch ?? fetch });
-      const servers = engineServers !== undefined ? engineServers : config.ENGINE_HOST ? new EngineServers(config.ENGINE_HOST, config.ENGINE_PORT) : null;
       await api.register(engineRoutes, { prefix: '/engine', servers });
       await api.register(trainingRoutes, { prefix: '/training' });
       await api.register(puzzlesRoutes, { prefix: '/puzzles' });
+      await api.register(statsRoutes, { prefix: '/stats' });
     },
     { prefix: '/api' },
   );

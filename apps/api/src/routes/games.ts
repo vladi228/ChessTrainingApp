@@ -1,4 +1,4 @@
-import type { OpeningBook } from '@chess/shared';
+import type { OpeningBook, ReviewStatus } from '@chess/shared';
 import { and, asc, count, desc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { requireUser } from '../app';
@@ -7,9 +7,14 @@ import { analysisMoves, gameAnalyses, games } from '../db/schema';
 import { ApiError } from '../lib/errors';
 import { toGameAnalysis, toGameDetail, toGameSummary } from '../lib/games';
 import { GamesQuery, IdParams, SaveAnalysisBody } from '../lib/validation';
-import { buildReview } from '../review/build';
+import { claimNextGame, reviewCounts, setClaim } from '../review/queue';
+import { saveAnalysis } from '../review/save';
+import type { ReviewWorker } from '../review/worker';
 
-export const gamesRoutes: FastifyPluginAsync<{ importer: ChesscomImporter; book: OpeningBook }> = async (app, { importer, book }) => {
+export const gamesRoutes: FastifyPluginAsync<{ importer: ChesscomImporter; book: OpeningBook; worker: ReviewWorker | null }> = async (
+  app,
+  { importer, book, worker },
+) => {
   const { db } = app;
 
   app.addHook('preHandler', async (req) => {
@@ -21,6 +26,28 @@ export const gamesRoutes: FastifyPluginAsync<{ importer: ChesscomImporter; book:
   app.post('/import', async (req, reply) => {
     void importer.start(req.user!.id, req.user!.chesscomUsername);
     return reply.status(202).send(await importer.status(req.user!.id));
+  });
+
+  /** Review progress of the user's rated games, and what the server's background review is doing. */
+  app.get('/review-status', async (req): Promise<ReviewStatus> => {
+    const counts = await reviewCounts(db, req.user!.id);
+    const current = worker?.status().current;
+    return {
+      ...counts,
+      server: { enabled: !!worker, reviewingYours: !!current && current.userId === req.user!.id, progress: current?.userId === req.user!.id ? { done: current.done, total: current.total } : null },
+    };
+  });
+
+  /** The browser's review queue: claims the user's next rated game without a review (null: none left). */
+  app.post('/review-next', async (req) => {
+    const game = await claimNextGame(db, { userId: req.user!.id });
+    return { game: game ? toGameDetail(game, null) : null };
+  });
+
+  /** The browser stopped before reviewing a claimed game: someone else may take it. */
+  app.delete('/:id/claim', async (req, reply) => {
+    await setClaim(db, IdParams.parse(req.params).id, null, req.user!.id);
+    return reply.status(204).send();
   });
 
   app.get('/', async (req) => {
@@ -90,36 +117,7 @@ export const gamesRoutes: FastifyPluginAsync<{ importer: ChesscomImporter; book:
       .limit(1);
     if (!game) throw new ApiError(404, 'not_found');
 
-    const { history, review, whiteStarts } = buildReview(game.pgn, body.evals, book);
-
-    await db.transaction(async (tx) => {
-      await tx.delete(gameAnalyses).where(eq(gameAnalyses.gameId, id));
-      await tx.insert(gameAnalyses).values({
-        gameId: id,
-        depth: body.depth,
-        engine: body.engine,
-        startEval: body.evals[0]!.score,
-        startBest: body.evals[0]!.best,
-        accuracyWhite: review.accuracy.white,
-        accuracyBlack: review.accuracy.black,
-      });
-      await tx.insert(analysisMoves).values(
-        history.map((m, i) => ({
-          gameId: id,
-          ply: i + 1,
-          color: ((i % 2 === 0) === whiteStarts ? 'white' : 'black') as 'white' | 'black',
-          san: m.san,
-          uci: m.lan,
-          evalAfter: body.evals[i + 1]!.score,
-          bestBefore: body.evals[i]!.best,
-          winLoss: review.moves[i]!.winLoss,
-          accuracy: review.moves[i]!.accuracy,
-          classification: review.moves[i]!.classification,
-          isBook: review.moves[i]!.classification === 'book',
-          clockMs: game.clocks?.[i] ?? null,
-        })),
-      );
-    });
+    await saveAnalysis(db, game, body, book);
 
     return loadGame(req.user!.id, id);
   });

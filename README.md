@@ -18,7 +18,10 @@ Chess analysis and opening trainer that runs Stockfish 19 (full NNUE, multi-thre
   - **Traps**: 21 classic opening traps (Légal's mate, Elephant trap, Fishing Pole, …) with explanations in English and Russian. Learn mode steps through the line, practice mode has you set the trap. Every line was checked with Stockfish: the marked move is the real blunder and the end is winning.
   - **Puzzles**: tactics from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0), filtered by opening, near your puzzle rating (Elo, only the first try counts). Import them with `cli import-puzzles` (below).
   - **My mistakes**: positions from your reviewed games where you made a mistake, blunder or miss. Find a better move; a move other than the engine's choice counts if Stockfish (in the browser) finds it nearly as good.
-- Coming next: background analysis on the server, profile insights.
+  - **Opening pages**: each opening has a page with a board to try its lines on (book moves and where they lead), its main ideas (for the popular openings), the traps that happen in it, its puzzles and its variations.
+- Stats (done): reviews of many games, and stats over all of them.
+  - **Review all**: "Review all in this browser" on My games and Stats reviews your rated games one after another, newest first. On the server (with `ENGINE_HOST`), a background worker in the API also reviews rated games whenever nobody else uses the engines (`REVIEW_WORKER`, depth `REVIEW_WORKER_DEPTH`, default 18), and always leaves one engine slot free for people. Games are claimed one at a time, so the two never review the same game, and the server never overwrites a review. Both use the same review code (`packages/shared/src/reviewSearch.ts`).
+  - **Stats page**: over your rated games, for a time control and a period: score, accuracy and mistakes per game; accuracy and rating over time; results per time control; accuracy and errors by game phase (opening, middlegame, endgame, divided as Lichess does) and under time pressure; how games end; winning positions (+3) that weren't won; an openings report as White and Black. "What to work on" picks the biggest weaknesses from these, each linking to a trainer.
 
 ## Development
 

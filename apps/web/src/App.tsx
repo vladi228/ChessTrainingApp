@@ -16,6 +16,7 @@ import { PuzzlesTab } from './features/training/PuzzlesTab';
 import { TrainingPage } from './features/training/TrainingPage';
 import { TrapPage, TrapsTab } from './features/training/TrapsTab';
 import { useAuth } from './lib/auth';
+import { StatsPage } from './features/stats/StatsPage';
 
 export function App() {
   useEffect(() => {
@@ -76,6 +77,14 @@ export function App() {
               element={
                 <RequireAuth admin>
                   <AdminPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/stats"
+              element={
+                <RequireAuth>
+                  <StatsPage />
                 </RequireAuth>
               }
             />

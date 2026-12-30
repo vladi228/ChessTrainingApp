@@ -30,6 +30,10 @@ const EnvSchema = z
      */
     ENGINE_HOST: z.string().min(1).optional(),
     ENGINE_PORT: z.coerce.number().int().default(3100),
+    /** Review rated games in the background on the engine service when nobody is using it. */
+    REVIEW_WORKER: flag.default(true),
+    /** Depth of the background reviews (as the browser's review depth setting). */
+    REVIEW_WORKER_DEPTH: z.coerce.number().int().min(8).max(24).default(18),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.DB_PASSWORD, {
     message: 'DB_PASSWORD is required in production',
