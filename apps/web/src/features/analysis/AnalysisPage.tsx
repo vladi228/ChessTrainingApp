@@ -22,7 +22,8 @@ import { MoveList } from './MoveList';
 import { NavButtons } from '../board/NavButtons';
 import { OpeningName } from '../../components/OpeningName';
 import { useOpeningBook } from '../../lib/openings';
-import { saveReviewSubject, subjectFromBoard } from '../../lib/boardReview';
+import { boardPgn, saveReviewSubject, subjectFromBoard } from '../../lib/boardReview';
+import { useMyGameLookup } from '../../lib/myGames';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../lib/auth';
 
@@ -32,7 +33,19 @@ export function AnalysisPage() {
   const { t } = useTranslation();
   const game = useGame();
   const navigate = useNavigate();
+  // A game of mine that's imported (and unchanged on the board): its saved review, not a new one.
+  const metaUrl = game.meta?.url ?? null;
+  const mine = useMyGameLookup(metaUrl ? [metaUrl] : [])[metaUrl ?? ''] ?? null;
+  const unchanged = useMemo(
+    () => !!game.meta?.pgn && boardPgn({ startFen: game.startFen, plies: game.plies, meta: game.meta, orientation: 'white' }) === game.meta.pgn,
+    [game.meta, game.plies, game.startFen],
+  );
+  const savedGame = mine && unchanged ? mine : null;
   const reviewBoardGame = () => {
+    if (savedGame) {
+      navigate(`/games/${savedGame.id}`);
+      return;
+    }
     const resultText = (r: string) =>
       t(r === '1-0' ? 'review.result.white' : r === '0-1' ? 'review.result.black' : r === '1/2-1/2' ? 'review.result.draw' : 'review.result.none');
     saveReviewSubject(subjectFromBoard({ startFen: game.startFen, plies: game.plies, meta: game.meta, orientation: game.orientation }, resultText));
@@ -195,10 +208,10 @@ export function AnalysisPage() {
               <button
                 type="button"
                 onClick={reviewBoardGame}
-                title={t('review.reviewThisGame')}
+                title={savedGame?.reviewed ? t('review.openSavedTitle') : t('review.reviewThisGame')}
                 className="shrink-0 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold hover:bg-emerald-600"
               >
-                ★ {t('review.reviewShort')}
+                ★ {savedGame?.reviewed ? t('review.openSaved') : t('review.reviewShort')}
               </button>
             )}
           </div>

@@ -32,6 +32,8 @@ export function isSettledMonth(archiveUrl: string, now = new Date()): boolean {
  */
 export class ChesscomImporter {
   private runs = new Map<string, RunStatus>();
+  /** When Chess.com last answered "too many requests" (after retries): the automatic import backs off. */
+  rateLimitedAt = 0;
 
   constructor(
     private readonly db: Db,
@@ -41,7 +43,7 @@ export class ChesscomImporter {
     private readonly pauseMs = 300,
   ) {}
 
-  async status(userId: string): Promise<ImportStatus> {
+  async status(userId: string): Promise<Omit<ImportStatus, 'autoImportMinutes'>> {
     const run = this.runs.get(userId) ?? IDLE;
     const [last] = await this.db
       .select({ at: max(chesscomArchives.fetchedAt) })
@@ -94,9 +96,11 @@ export class ChesscomImporter {
         if (this.pauseMs) await sleep(this.pauseMs);
       }
       run.state = 'done';
-      this.log.info({ userId, months: run.monthsDone, imported: run.imported }, 'chess.com import finished');
+      // The automatic import runs often: only runs that found games are worth a line.
+      this.log[run.imported ? 'info' : 'debug']({ userId, months: run.monthsDone, imported: run.imported }, 'chess.com import finished');
     } catch (err) {
       run.state = 'error';
+      if (err instanceof ChesscomError && err.code === 'chesscom_rate_limited') this.rateLimitedAt = Date.now();
       run.error = err instanceof ChesscomError && err.code === 'chesscom_user_not_found' ? err.code : 'chesscom_unavailable';
       this.log.warn({ userId, err }, 'chess.com import failed');
     }

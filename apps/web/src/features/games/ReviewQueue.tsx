@@ -137,6 +137,7 @@ export function ReviewQueue({ onReviewed }: { onReviewed?: () => void }) {
           !running && <p>{t('reviewQueue.hint')}</p>
         )}
         {reviewedHere > 0 && <p>{t('reviewQueue.reviewedHere', { count: reviewedHere })}</p>}
+        {status.server.available && !status.server.enabled && status.pending > 0 && <p className="text-neutral-500">{t('reviewQueue.serverOff')}</p>}
         {status.server.enabled && status.pending > 0 && (
           <p className="text-neutral-500">
             {status.server.reviewingYours && status.server.progress

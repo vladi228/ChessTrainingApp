@@ -1,6 +1,7 @@
 import {
   type Advice,
   formatScore,
+  type ImportStatus,
   type MoveStats,
   type Phase,
   type Side,
@@ -17,6 +18,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert } from '../../components/ui';
 import { api, errorCode } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { fetchIfStale } from '../../lib/freshGames';
 import { ReviewQueue } from '../games/ReviewQueue';
 import { type ChartSeries, LineChart } from './LineChart';
 
@@ -52,6 +55,15 @@ export function StatsPage() {
       live = false;
     };
   }, [period, timeClass, reload, t]);
+
+  // New Chess.com games since the last fetch a while ago: fetch them (the figures follow on the next load).
+  const hasUsername = useAuth((st) => !!st.user?.chesscomUsername);
+  useEffect(() => {
+    if (!hasUsername) return;
+    void api<ImportStatus>('/games/import')
+      .then((s) => fetchIfStale(s, true))
+      .catch(() => {});
+  }, [hasUsername]);
 
   // Reviews finished in this browser: the figures follow, at most every half minute.
   const [lastReload, setLastReload] = useState(0);

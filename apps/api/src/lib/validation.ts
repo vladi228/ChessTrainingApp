@@ -59,6 +59,11 @@ export const CreateInviteBody = z
 
 export const IdParams = z.object({ id: z.uuid() });
 
+export const UpdateUserBody = z.object({ serverReview: z.boolean() });
+
+/** Chess.com game links from the analysis board's game list. */
+export const LookupBody = z.object({ urls: z.array(z.string().max(200)).max(200) });
+
 export const GamesQuery = z.object({
   timeClass: z.enum(['bullet', 'blitz', 'rapid', 'daily']).optional(),
   color: z.enum(['white', 'black']).optional(),

@@ -98,6 +98,16 @@ export function AdminPage() {
     }
   };
 
+  const setServerReview = async (id: string, on: boolean) => {
+    setError(null);
+    try {
+      const { user } = await api<{ user: AdminUser }>(`/admin/users/${id}`, { method: 'PATCH', body: { serverReview: on } });
+      setUsers((list) => list.map((u) => (u.id === id ? user : u)));
+    } catch (err) {
+      setError(t(`errors.${errorCode(err)}`));
+    }
+  };
+
   return (
     <div className="mx-auto grid max-w-3xl gap-4 p-4">
       <h1 className="text-xl font-bold">{t('admin.title')}</h1>
@@ -136,6 +146,7 @@ export function AdminPage() {
       </Card>
 
       <Card title={t('admin.users')}>
+        <p className="mb-2 text-xs text-neutral-400">{t('admin.serverReviewHint')}</p>
         <ul className="divide-y divide-neutral-700 text-sm">
           {users.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center gap-x-4 py-2">
@@ -143,6 +154,10 @@ export function AdminPage() {
               {u.isAdmin && <span className="rounded bg-amber-900/60 px-1.5 text-xs text-amber-300">admin</span>}
               {u.chesscomUsername && <span className="text-neutral-400">chess.com: {u.chesscomUsername}</span>}
               <span className="ml-auto text-xs text-neutral-500">{t('admin.since', { date: date(u.createdAt) })}</span>
+              <label className="flex w-full items-center gap-2 pt-1 text-xs text-neutral-300" title={t('admin.serverReviewHint')}>
+                <input type="checkbox" checked={u.serverReview} onChange={(e) => void setServerReview(u.id, e.target.checked)} />
+                {t('admin.serverReview')}
+              </label>
             </li>
           ))}
         </ul>

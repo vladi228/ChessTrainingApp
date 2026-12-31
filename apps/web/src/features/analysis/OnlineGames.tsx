@@ -16,6 +16,7 @@ import {
   outcomeFor,
   parseLichessGameId,
 } from '../../lib/onlineGames';
+import { useMyGameLookup } from '../../lib/myGames';
 import { useOpeningBook } from '../../lib/openings';
 import { useSettings } from '../../lib/settings';
 import { useGame } from './gameStore';
@@ -46,6 +47,8 @@ export function OnlineGames({ source }: { source: OnlineSource }) {
   /** When Chess.com last rebuilt the player's current month (newer games aren't in it yet). */
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Chess.com games that are imported games of mine: marked when they're reviewed already.
+  const mine = useMyGameLookup(useMemo(() => (source === 'chesscom' ? games.map((g) => g.url) : []), [games, source]));
 
   // The account loads after the page: fill in your own Chess.com username if nothing was typed yet.
   useEffect(() => {
@@ -208,7 +211,14 @@ export function OnlineGames({ source }: { source: OnlineSource }) {
                         `${g.white.name} – ${g.black.name}`
                       )}
                     </span>
-                    <span className="block truncate text-xs text-neutral-500">{openings.get(g.id) ?? '—'}</span>
+                    <span className="block truncate text-xs text-neutral-500">
+                      {mine[g.url]?.reviewed && (
+                        <span className="mr-1.5 text-emerald-400" title={t('online.reviewedTitle')}>
+                          ★ {t('online.reviewed')}
+                        </span>
+                      )}
+                      {openings.get(g.id) ?? '—'}
+                    </span>
                   </span>
                   <span className="text-right text-xs text-neutral-400">
                     <span className="block">{t(`games.values.timeClass.${g.speed}`, { defaultValue: g.speed })} {formatTimeControl(g.timeControl)}</span>

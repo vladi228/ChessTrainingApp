@@ -117,7 +117,9 @@
     "usedBy": "used by {{user}} on {{date}}",
     "expired": "expired",
     "validUntil": "valid until {{date}}",
-    "since": "since {{date}}"
+    "since": "since {{date}}",
+    "serverReview": "Server reviews all rated games",
+    "serverReviewHint": "With this on, the server reviews all of the user's rated games in the background, newest first, whenever its engines are free (new games too, as they are fetched). Everyone can still review games in the browser."
   },
   "errors": {
     "invalid_input": "Please check your input.",
@@ -185,7 +187,9 @@
     "empty": "No games yet.",
     "notAnalyzed": "—",
     "range": "{{from}}–{{to}} of {{total}}",
-    "delayHint": "Chess.com's API updates with a delay, so a game that just ended can take a while to show up: if one is missing, fetch again later."
+    "delayHint": "Chess.com's API updates with a delay, so a game that just ended can take a while to show up: if one is missing, fetch again later.",
+    "autoImport_one": "new games are fetched automatically every minute",
+    "autoImport_other": "new games are fetched automatically every {{count}} minutes"
   },
   "openings": {
     "book": "Book",
@@ -269,7 +273,9 @@
     "startHint": "Step through the moves with ← → or the buttons under the board.",
     "analyzeHint": "Analyze the game to see how good every move was.",
     "reviewShort": "Review",
-    "depth": "Depth"
+    "depth": "Depth",
+    "openSaved": "Open review",
+    "openSavedTitle": "One of your imported games, already reviewed: open its saved review"
   },
   "online": {
     "title": "Load a game from Chess.com or Lichess",
@@ -292,7 +298,9 @@
       "bad_pgn": "This game can't be loaded.",
       "chesscom_blocked": "Chess.com blocked the request from your browser. Log in to load Chess.com games through this server, or use Lichess."
     },
-    "chesscomUpdated": "Chess.com last updated this list {{minutes}} min ago. It only does so now and then (roughly every half hour), so a game that just ended may take a while to appear here."
+    "chesscomUpdated": "Chess.com last updated this list {{minutes}} min ago. It only does so now and then (roughly every half hour), so a game that just ended may take a while to appear here.",
+    "reviewed": "reviewed",
+    "reviewedTitle": "Imported and reviewed: Review opens the saved review"
   },
   "explorer": {
     "title": "Opening explorer",
@@ -479,10 +487,11 @@
     "current": "Reviewing: vs {{opponent}} ({{date}}) · position {{done}} of {{total}}",
     "reviewedHere_one": "{{count}} game reviewed in this browser.",
     "reviewedHere_other": "{{count}} games reviewed in this browser.",
-    "server": "The server also reviews rated games in the background whenever its engines are free.",
+    "server": "The server reviews your rated games in the background whenever its engines are free, new ones as soon as they are fetched.",
     "serverYours": "The server is reviewing one of your games right now ({{done}} of {{total}} positions).",
     "allDone": "All rated games are reviewed.",
-    "failed": "A game couldn't be reviewed and was skipped ({{reason}})."
+    "failed": "A game couldn't be reviewed and was skipped ({{reason}}).",
+    "serverOff": "The server doesn't review all your games by itself (an admin can turn that on)."
   },
   "stats": {
     "title": "Stats",

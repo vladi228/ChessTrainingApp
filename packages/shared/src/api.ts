@@ -36,7 +36,16 @@ export interface AdminUser {
   username: string;
   isAdmin: boolean;
   chesscomUsername: string | null;
+  /** The server reviews all of this user's rated games in the background. */
+  serverReview: boolean;
   createdAt: string;
+}
+
+/** POST /api/games/lookup: which of these Chess.com game links are imported games of mine. */
+export interface GameLookup {
+  url: string;
+  id: string;
+  reviewed: boolean;
 }
 
 /** Machine-readable error codes; the web app translates them. */
@@ -77,6 +86,8 @@ export interface ImportStatus {
   /** When games were last fetched from Chess.com (any run, persisted). */
   lastImportAt: string | null;
   totalGames: number;
+  /** New games are fetched by themselves every this many minutes (null: only with the button). */
+  autoImportMinutes: number | null;
 }
 
 export interface GamePlayer {

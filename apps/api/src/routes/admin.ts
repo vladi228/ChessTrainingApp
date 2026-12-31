@@ -4,9 +4,9 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync } from 'fastify';
 import { requireAdmin } from '../app';
 import { createInvite } from '../auth/invites';
-import { invites, type InviteRow, users } from '../db/schema';
+import { invites, type InviteRow, type User, users } from '../db/schema';
 import { ApiError } from '../lib/errors';
-import { CreateInviteBody, IdParams } from '../lib/validation';
+import { CreateInviteBody, IdParams, UpdateUserBody } from '../lib/validation';
 
 const toInvite = (row: InviteRow, usedBy: string | null): Invite => ({
   id: row.id,
@@ -17,6 +17,15 @@ const toInvite = (row: InviteRow, usedBy: string | null): Invite => ({
   expiresAt: row.expiresAt.toISOString(),
   usedAt: row.usedAt?.toISOString() ?? null,
   usedBy,
+});
+
+const toAdminUser = (u: User): AdminUser => ({
+  id: u.id,
+  username: u.username,
+  isAdmin: u.isAdmin,
+  chesscomUsername: u.chesscomUsername,
+  serverReview: u.serverReview,
+  createdAt: u.createdAt.toISOString(),
 });
 
 export const adminRoutes: FastifyPluginAsync = async (app) => {
@@ -55,13 +64,15 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/users', async () => {
     const rows = await db.select().from(users).orderBy(users.createdAt);
-    const list: AdminUser[] = rows.map((u) => ({
-      id: u.id,
-      username: u.username,
-      isAdmin: u.isAdmin,
-      chesscomUsername: u.chesscomUsername,
-      createdAt: u.createdAt.toISOString(),
-    }));
-    return { users: list };
+    return { users: rows.map(toAdminUser) };
+  });
+
+  /** Turns the server's background review of all of a user's rated games on or off. */
+  app.patch('/users/:id', async (req) => {
+    const { id } = IdParams.parse(req.params);
+    const body = UpdateUserBody.parse(req.body);
+    const [updated] = await db.update(users).set(body).where(eq(users.id, id)).returning();
+    if (!updated) throw new ApiError(404, 'not_found');
+    return { user: toAdminUser(updated) };
   });
 };

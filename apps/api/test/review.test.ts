@@ -21,7 +21,7 @@ const silentLog = { info: () => {}, warn: () => {}, error: () => {} } as never;
 
 describe('review queue, background review and stats', () => {
   const ctx = useTestApp();
-  const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, cookie: string, payload?: object) =>
+  const req = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, cookie: string, payload?: object) =>
     ctx.app.inject({ method, url, payload, headers: { origin: ORIGIN, cookie } });
 
   async function addGames(username: string) {
@@ -65,7 +65,14 @@ describe('review queue, background review and stats', () => {
     // Saving the review ends the claim and counts it.
     expect((await req('PUT', `/api/games/${mate!.id}/analysis`, cookie, { depth: 18, engine: 'test', evals: MATE_EVALS })).statusCode).toBe(200);
     const status = (await req('GET', '/api/games/review-status', cookie)).json();
-    expect(status).toEqual({ rated: 2, reviewed: 1, pending: 1, server: { enabled: false, reviewingYours: false, progress: null } });
+    expect(status).toEqual({ rated: 2, reviewed: 1, pending: 1, server: { available: false, enabled: false, reviewingYours: false, progress: null } });
+
+    // The analysis board finds my imported games by their links.
+    const found = (await req('POST', '/api/games/lookup', cookie, { urls: ['https://www.chess.com/game/live/1', 'https://www.chess.com/game/live/2', 'https://www.chess.com/game/live/99'] })).json();
+    expect(found.games.sort((x: { url: string }, y: { url: string }) => x.url.localeCompare(y.url))).toEqual([
+      { url: 'https://www.chess.com/game/live/1', id: mate!.id, reviewed: true },
+      { url: 'https://www.chess.com/game/live/2', id: short!.id, reviewed: false },
+    ]);
     const [row] = await ctx.db.select().from(games).where(eq(games.id, mate!.id));
     expect(row!.reviewClaimedUntil).toBeNull();
 
@@ -76,6 +83,7 @@ describe('review queue, background review and stats', () => {
     // Someone else's games are never handed out.
     const other = await registerUser(ctx, 'queue2');
     expect((await req('POST', '/api/games/review-next', other)).json().game).toBeNull();
+    expect((await req('POST', '/api/games/lookup', other, { urls: ['https://www.chess.com/game/live/1'] })).json().games).toEqual([]);
   });
 
   it("keeps a review saved meanwhile when asked to (the background review never overwrites)", async () => {
@@ -125,7 +133,7 @@ describe('review queue, background review and stats', () => {
   });
 
   it('reviews games in the background on free engines, and makes way for people', async () => {
-    await registerUser(ctx, 'bg1');
+    const cookie = await registerUser(ctx, 'bg1');
     const [mate, short] = await addGames('bg1');
     const searched: unknown[] = [];
     const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -139,6 +147,18 @@ describe('review queue, background review and stats', () => {
     }) as typeof fetch;
     const servers = new EngineServers('engine.test', 3100, fetchFn, async () => ['10.0.0.1']);
     const worker = new ReviewWorker(ctx.db, servers, book, silentLog, 12);
+
+    // Only games of users an admin turned server reviews on for.
+    expect(await worker.reviewNext()).toBeGreaterThan(0);
+    expect(searched).toHaveLength(0);
+    const admin = await registerUser(ctx, 'bgadmin', { admin: true });
+    const [bg1] = await ctx.db.select().from(users).where(eq(users.username, 'bg1'));
+    expect((await req('PATCH', `/api/admin/users/${bg1!.id}`, cookie, { serverReview: true })).statusCode).toBe(403);
+    const patched = await req('PATCH', `/api/admin/users/${bg1!.id}`, admin, { serverReview: true });
+    expect(patched.json().user).toMatchObject({ username: 'bg1', serverReview: true });
+    const listed = (await req('GET', '/api/admin/users', admin)).json().users;
+    // Admins have it on from the start.
+    expect(listed.find((u: { username: string }) => u.username === 'bgadmin').serverReview).toBe(true);
 
     expect(await worker.reviewNext()).toBe(0);
     const [a] = await ctx.db.select().from(gameAnalyses).where(eq(gameAnalyses.gameId, mate!.id));

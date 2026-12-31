@@ -23,6 +23,8 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash').notNull(),
   isAdmin: boolean('is_admin').notNull().default(false),
   chesscomUsername: text('chesscom_username'),
+  /** The server reviews all of the user's rated games in the background (an admin turns it on). */
+  serverReview: boolean('server_review').notNull().default(false),
   language: text('language', { enum: ['en', 'ru'] }).notNull().default('en'),
   puzzleRating: integer('puzzle_rating').notNull().default(PUZZLE_START_RATING),
   createdAt: createdAt(),

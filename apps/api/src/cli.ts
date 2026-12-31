@@ -79,7 +79,7 @@ try {
     }
     case 'users': {
       const rows = await db.select().from(users).orderBy(users.createdAt);
-      for (const u of rows) console.log(`${u.username}${u.isAdmin ? ' (admin)' : ''}  since ${u.createdAt.toISOString().slice(0, 10)}`);
+      for (const u of rows) console.log(`${u.username}${u.isAdmin ? ' (admin)' : ''}${u.serverReview ? ' (server reviews)' : ''}  since ${u.createdAt.toISOString().slice(0, 10)}`);
       if (rows.length === 0) console.log('no users yet');
       break;
     }

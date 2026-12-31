@@ -1,5 +1,9 @@
 import type { PositionEval } from '@chess/shared';
 import { describe, expect, it } from 'vitest';
+import { OpeningBook } from '@chess/shared';
+import openingData from '@chess/shared/openings-data';
+import { AutoImporter } from '../src/chesscom/autoImport';
+import { ChesscomImporter } from '../src/chesscom/importer';
 import { makeGame, mockFetch } from './chesscom-fixtures';
 import { ORIGIN, registerUser, useTestApp } from './helpers';
 
@@ -55,6 +59,28 @@ describe('games', () => {
     const second = await importAs(cookie);
     expect(second).toMatchObject({ state: 'done', monthsTotal: 1, imported: 0, totalGames: 3 });
     expect(fetchMock.calls).toEqual([`${API}/archives`, thisMonth]);
+  });
+
+  it('fetches new games of everyone with a Chess.com username by itself', async () => {
+    const cookie = await registerUser(ctx, 'auto1');
+    await registerUser(ctx, 'auto2'); // no Chess.com username: skipped
+    await req('PATCH', '/api/me', cookie, { chesscomUsername: 'TestPlayer' });
+    const auto = new AutoImporter(ctx.db, ctx.app.importer, ctx.app.log, 30);
+    expect(await auto.importAll()).toEqual({ users: 1, rateLimited: false });
+    expect((await req('GET', '/api/games/import', cookie)).json()).toMatchObject({ state: 'done', totalGames: 3, autoImportMinutes: 10 });
+  });
+
+  it('stops a round when Chess.com says too many requests', async () => {
+    for (const name of ['limited1', 'limited2']) {
+      const c = await registerUser(ctx, name);
+      await req('PATCH', '/api/me', c, { chesscomUsername: 'TestPlayer' });
+    }
+    let calls = 0;
+    const limited = (async () => (calls++, new Response('', { status: 429 }))) as unknown as typeof fetch;
+    const importer = new ChesscomImporter(ctx.db, new OpeningBook(openingData), ctx.app.log, limited, 0);
+    const auto = new AutoImporter(ctx.db, importer, ctx.app.log, 10);
+    expect(await auto.importAll()).toEqual({ users: 1, rateLimited: true });
+    expect(calls).toBe(3); // one request, retried twice, then nobody else this round
   });
 
   it('reports unknown Chess.com users', async () => {

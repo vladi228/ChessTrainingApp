@@ -46,7 +46,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       try {
         [created] = await tx
           .insert(users)
-          .values({ username: body.username, passwordHash, isAdmin: invite.makesAdmin, language: body.language })
+          .values({ username: body.username, passwordHash, isAdmin: invite.makesAdmin, serverReview: invite.makesAdmin, language: body.language })
           .returning();
       } catch (err) {
         if (isUniqueViolation(err)) throw new ApiError(409, 'username_taken');

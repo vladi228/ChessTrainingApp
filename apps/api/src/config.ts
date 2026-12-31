@@ -30,7 +30,12 @@ const EnvSchema = z
      */
     ENGINE_HOST: z.string().min(1).optional(),
     ENGINE_PORT: z.coerce.number().int().default(3100),
-    /** Review rated games in the background on the engine service when nobody is using it. */
+    /** Fetch new Chess.com games of every user with a Chess.com username this often (0: off). */
+    AUTO_IMPORT_MINUTES: z.coerce.number().int().min(0).max(24 * 60).default(10),
+    /**
+     * Review rated games in the background on the engine service when nobody is using it
+     * (of the users an admin turned it on for).
+     */
     REVIEW_WORKER: flag.default(true),
     /** Depth of the background reviews (as the browser's review depth setting). */
     REVIEW_WORKER_DEPTH: z.coerce.number().int().min(8).max(24).default(18),

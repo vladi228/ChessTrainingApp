@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Alert, Button, Card } from '../../components/ui';
 import { api, errorCode } from '../../lib/api';
+import { fetchIfStale } from '../../lib/freshGames';
 import { useAuth } from '../../lib/auth';
 import { formatAccuracy, formatTimeControl, opposite, resultBadge } from '../../lib/format';
 import { ReviewQueue } from './ReviewQueue';
@@ -22,13 +23,15 @@ function ImportCard({ onImported }: { onImported: () => void }) {
   const [status, setStatus] = useState<ImportStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const hasUsername = !!user?.chesscomUsername;
   const load = useCallback(async () => {
     try {
-      setStatus(await api<ImportStatus>('/games/import'));
+      // New games since the last fetch a while ago: fetch them now (the server does too, now and then).
+      setStatus(await fetchIfStale(await api<ImportStatus>('/games/import'), hasUsername));
     } catch (err) {
       setError(t(`errors.${errorCode(err)}`));
     }
-  }, [t]);
+  }, [t, hasUsername]);
 
   useEffect(() => {
     void load();
@@ -81,6 +84,7 @@ function ImportCard({ onImported }: { onImported: () => void }) {
             {status?.lastImportAt
               ? t('games.lastImport', { date: new Date(status.lastImportAt).toLocaleString(i18n.resolvedLanguage) })
               : t('games.neverImported')}
+            {status?.autoImportMinutes && <span> · {t('games.autoImport', { count: status.autoImportMinutes })}</span>}
           </div>
         </div>
         <Button onClick={start} disabled={running}>

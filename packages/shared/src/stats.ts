@@ -8,8 +8,11 @@ export interface ReviewStatus {
   rated: number;
   reviewed: number;
   pending: number;
-  /** The server's background review: on or off, and whether it's on one of the user's games. */
-  server: { enabled: boolean; reviewingYours: boolean; progress: { done: number; total: number } | null };
+  /**
+   * The server's background review: whether the server has one (`available`), whether it reviews
+   * this user's games (`enabled`: an admin turns it on per user), and whether it's on one of them now.
+   */
+  server: { available: boolean; enabled: boolean; reviewingYours: boolean; progress: { done: number; total: number } | null };
 }
 
 export const PHASES = ['opening', 'middlegame', 'endgame'] as const;

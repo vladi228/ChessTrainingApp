@@ -7,11 +7,14 @@ export const CLAIM_MINUTES = 10;
 
 /**
  * Claims the newest rated game that has no review and isn't being reviewed: one user's, or
- * anyone's (the background review). Games are claimed one at a time, so the browser's queue
+ * (the background review) anyone's who has server reviews on. Games are claimed one at a time, so the browser's queue
  * and the server's never review the same game.
  */
 export async function claimNextGame(db: Db, { userId, minutes = CLAIM_MINUTES }: { userId?: string; minutes?: number } = {}): Promise<GameRow | null> {
-  const ofUser = userId ? sql`and g.user_id = ${userId}` : sql``;
+  // The background review only takes games of users an admin turned it on for.
+  const ofUser = userId
+    ? sql`and g.user_id = ${userId}`
+    : sql`and exists (select 1 from users u where u.id = g.user_id and u.server_review)`;
   const claimed = await db.execute<{ id: string }>(sql`
     update games set review_claimed_until = now() + make_interval(mins => ${minutes})
     where id = (

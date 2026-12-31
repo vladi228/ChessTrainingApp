@@ -5,6 +5,7 @@ import { OpeningBook } from '@chess/shared';
 import openingData from '@chess/shared/openings-data';
 import { ZodError } from 'zod';
 import { SESSION_COOKIE, validateSession } from './auth/session';
+import { AutoImporter } from './chesscom/autoImport';
 import { ChesscomImporter } from './chesscom/importer';
 import { EngineServers } from './engine/servers';
 import { fillMissingPhases } from './review/phases';
@@ -133,6 +134,12 @@ export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetc
     app.addHook('onReady', async () => worker.start());
     app.addHook('onClose', async () => worker.stop());
   }
+  const autoImportMinutes = config.AUTO_IMPORT_MINUTES || null;
+  const autoImporter = autoImportMinutes && config.NODE_ENV !== 'test' ? new AutoImporter(db, importer, app.log, autoImportMinutes) : null;
+  if (autoImporter) {
+    app.addHook('onReady', async () => autoImporter.start());
+    app.addHook('onClose', async () => autoImporter.stop());
+  }
 
   await app.register(
     async (api) => {
@@ -140,7 +147,7 @@ export async function buildApp({ config, db, pingDb, chesscomFetch, explorerFetc
       await api.register(authRoutes, { prefix: '/auth' });
       await api.register(meRoutes, { prefix: '/me' });
       await api.register(adminRoutes, { prefix: '/admin' });
-      await api.register(gamesRoutes, { prefix: '/games', importer, book, worker });
+      await api.register(gamesRoutes, { prefix: '/games', importer, book, worker, autoImportMinutes });
       await api.register(chesscomRoutes, { prefix: '/chesscom', fetchFn: chesscomFetch ?? fetch });
       await api.register(explorerRoutes, { prefix: '/explorer', token: config.LICHESS_TOKEN, fetchFn: explorerFetch ?? fetch });
       await api.register(engineRoutes, { prefix: '/engine', servers });

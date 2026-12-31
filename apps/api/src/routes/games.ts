@@ -1,31 +1,35 @@
-import type { OpeningBook, ReviewStatus } from '@chess/shared';
-import { and, asc, count, desc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
+import type { GameLookup, ImportStatus, OpeningBook, ReviewStatus } from '@chess/shared';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { requireUser } from '../app';
 import type { ChesscomImporter } from '../chesscom/importer';
 import { analysisMoves, gameAnalyses, games } from '../db/schema';
 import { ApiError } from '../lib/errors';
 import { toGameAnalysis, toGameDetail, toGameSummary } from '../lib/games';
-import { GamesQuery, IdParams, SaveAnalysisBody } from '../lib/validation';
+import { GamesQuery, IdParams, LookupBody, SaveAnalysisBody } from '../lib/validation';
 import { claimNextGame, reviewCounts, setClaim } from '../review/queue';
 import { saveAnalysis } from '../review/save';
 import type { ReviewWorker } from '../review/worker';
 
-export const gamesRoutes: FastifyPluginAsync<{ importer: ChesscomImporter; book: OpeningBook; worker: ReviewWorker | null }> = async (
-  app,
-  { importer, book, worker },
-) => {
+export const gamesRoutes: FastifyPluginAsync<{
+  importer: ChesscomImporter;
+  book: OpeningBook;
+  worker: ReviewWorker | null;
+  autoImportMinutes: number | null;
+}> = async (app, { importer, book, worker, autoImportMinutes }) => {
   const { db } = app;
 
   app.addHook('preHandler', async (req) => {
     requireUser(req);
   });
 
-  app.get('/import', async (req) => importer.status(req.user!.id));
+  const importStatus = async (userId: string): Promise<ImportStatus> => ({ ...(await importer.status(userId)), autoImportMinutes });
+
+  app.get('/import', async (req) => importStatus(req.user!.id));
 
   app.post('/import', async (req, reply) => {
     void importer.start(req.user!.id, req.user!.chesscomUsername);
-    return reply.status(202).send(await importer.status(req.user!.id));
+    return reply.status(202).send(await importStatus(req.user!.id));
   });
 
   /** Review progress of the user's rated games, and what the server's background review is doing. */
@@ -34,7 +38,7 @@ export const gamesRoutes: FastifyPluginAsync<{ importer: ChesscomImporter; book:
     const current = worker?.status().current;
     return {
       ...counts,
-      server: { enabled: !!worker, reviewingYours: !!current && current.userId === req.user!.id, progress: current?.userId === req.user!.id ? { done: current.done, total: current.total } : null },
+      server: { available: !!worker, enabled: !!worker && req.user!.serverReview, reviewingYours: !!current && current.userId === req.user!.id, progress: current?.userId === req.user!.id ? { done: current.done, total: current.total } : null },
     };
   });
 
@@ -48,6 +52,18 @@ export const gamesRoutes: FastifyPluginAsync<{ importer: ChesscomImporter; book:
   app.delete('/:id/claim', async (req, reply) => {
     await setClaim(db, IdParams.parse(req.params).id, null, req.user!.id);
     return reply.status(204).send();
+  });
+
+  /** Which of these game links (the analysis board's lists) are imported games of mine, and reviewed. */
+  app.post('/lookup', async (req): Promise<{ games: GameLookup[] }> => {
+    const { urls } = LookupBody.parse(req.body);
+    if (urls.length === 0) return { games: [] };
+    const rows = await db
+      .select({ url: games.url, id: games.id, reviewed: gameAnalyses.gameId })
+      .from(games)
+      .leftJoin(gameAnalyses, eq(gameAnalyses.gameId, games.id))
+      .where(and(eq(games.userId, req.user!.id), inArray(games.url, urls)));
+    return { games: rows.map((r) => ({ url: r.url, id: r.id, reviewed: r.reviewed !== null })) };
   });
 
   app.get('/', async (req) => {
